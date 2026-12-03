@@ -113,7 +113,9 @@ async def test_switch_turn_on_does_not_start_by_default(hass, csg_entry):
     assert runner.active is False, "a toggle must not start the generator"
 
 
-async def test_switch_starts_only_when_the_option_is_enabled(hass, csg_entry_switching):
+async def test_switch_starts_only_when_the_option_is_enabled(
+    hass, csg_entry_switching, light_entities, light_turn_on
+):
     """Enabling the option is what lets the toggle replay the last run."""
     entry = csg_entry_switching
     runner = bundle(hass, entry)["runner"]

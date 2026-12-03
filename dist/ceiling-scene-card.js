@@ -34,7 +34,7 @@
    * ====================================================================== */
 
   var ENGINE = (function () {
-    var VERSION = '1.3.0';
+    var VERSION = '1.3.1';
 
     var EFFECTS = [
       'linear_wave', 'radial_pulse', 'checkerboard_breathe', 'diagonal_runs',
