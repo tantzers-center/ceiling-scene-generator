@@ -45,6 +45,9 @@ jobs:
       - name: Install Home Assistant test harness
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest pytest-homeassistant-custom-component
+          # home-assistant-frontend: the integration declares dependencies
+          # [frontend, http] in its manifest, so setting up the config entry sets up
+          # the frontend component too, which imports `hass_frontend`.
+          python -m pip install pytest pytest-homeassistant-custom-component home-assistant-frontend
       - name: Integration boots, registers its services and drives a light
         run: python -m pytest tests_ha -q

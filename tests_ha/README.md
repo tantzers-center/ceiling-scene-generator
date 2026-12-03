@@ -6,9 +6,15 @@ surface: the config entry, the `switch` entity and the six services. They are *n
 installed).
 
 ```bash
-python -m pip install pytest pytest-homeassistant-custom-component
+python -m pip install pytest pytest-homeassistant-custom-component home-assistant-frontend
 python -m pytest tests_ha -q
 ```
+
+`home-assistant-frontend` is needed because the integration's manifest declares
+`dependencies: [frontend, http]`: setting up the config entry therefore sets up the `frontend`
+component, which imports `hass_frontend`. In a real Home Assistant it is always present; in a
+test-only Python environment you have to install it. Without it every test errors with
+`Could not setup dependencies: frontend`.
 
 CI runs exactly that on Ubuntu (`.github/workflows/tests.yml`, job **home-assistant**).
 
