@@ -24,7 +24,7 @@
    * ====================================================================== */
 
   var ENGINE = (function () {
-    var VERSION = '1.2.0';
+    var VERSION = '1.3.0';
 
     var EFFECTS = [
       'linear_wave', 'radial_pulse', 'checkerboard_breathe', 'diagonal_runs',
@@ -584,7 +584,7 @@
     'button.primary{background:var(--cse-accent);border-color:var(--cse-accent);color:#06121F;font-weight:700}',
     'button.danger{border-color:#7F1D1D;color:#FCA5A5}',
     'button.icon{padding:5px 8px}',
-    'canvas{width:100%;display:block;border-radius:12px;background:#0B1120;border:1px solid var(--cse-line);touch-action:none;cursor:crosshair}',
+    'canvas{width:100%;height:auto;display:block;border-radius:12px;background:#0B1120;border:1px solid var(--cse-line);touch-action:none;cursor:crosshair}',
     '.tabs{display:flex;gap:6px;margin:12px 0 10px;flex-wrap:wrap}',
     '.tab{font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid var(--cse-line);background:transparent;color:var(--cse-muted)}',
     '.tab.active{background:var(--cse-panel);color:var(--cse-text);border-color:var(--cse-accent)}',
@@ -651,6 +651,19 @@
     var number = Number(value);
     if (isNaN(number)) return '0';
     return number.toFixed(decimals === undefined ? 2 : decimals);
+  }
+
+  // The card's canvas box is owned by CSS: an aspect-ratio derived from the room
+  // keeps its height correct in the dashboard's *first* layout pass. Sizing the
+  // canvas from the animation loop instead leaves the card measured with the
+  // wrong height, which is what makes it overlap the cards below until something
+  // forces a reflow (scrolling to it, resizing the window).
+  function applyCanvasAspect(canvas, room) {
+    if (!canvas) return;
+    var width = (room && room.width) || 6;
+    var height = (room && room.height) || 4.5;
+    var ratio = width + ' / ' + height;
+    if (canvas.style.aspectRatio !== ratio) canvas.style.aspectRatio = ratio;
   }
 
   class CeilingSceneCard extends HTMLElement {
@@ -743,7 +756,8 @@
       style.textContent = CSS;
       root.appendChild(style);
 
-      this._refs.canvas = el('canvas', { class: 'js-canvas', height: '300' });
+      this._refs.canvas = el('canvas', { class: 'js-canvas' });
+      applyCanvasAspect(this._refs.canvas, this._scene.room);
       this._refs.canvas.addEventListener('pointerdown', function (ev) { self._onPointerDown(ev); });
       this._refs.canvas.addEventListener('pointermove', function (ev) { self._onPointerMove(ev); });
       this._refs.canvas.addEventListener('pointerup', function (ev) { self._onPointerUp(ev); });
@@ -1542,13 +1556,17 @@
       var canvas = this._refs.canvas;
       if (!canvas || !canvas.isConnected) return;
       var room = this._scene.room || { width: 6, height: 4.5 };
+      applyCanvasAspect(canvas, room);
       var dpr = root.devicePixelRatio || 1;
-      var cssWidth = Math.max(220, canvas.clientWidth || 600);
-      var cssHeight = Math.max(160, Math.round(cssWidth * (room.height / room.width)) + 24);
+      // The canvas box is decided by CSS (aspect-ratio above); the drawing only
+      // resizes the backing store to match, so the card's height never changes
+      // after the dashboard has measured it.
+      var rect = canvas.getBoundingClientRect();
+      var cssWidth = Math.max(220, Math.round(rect.width || canvas.clientWidth || 600));
+      var cssHeight = Math.max(160, Math.round(rect.height || cssWidth * (room.height / room.width)));
       if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
         canvas.width = Math.round(cssWidth * dpr);
         canvas.height = Math.round(cssHeight * dpr);
-        canvas.style.height = cssHeight + 'px';
       }
       var ctx = canvas.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -39,6 +39,11 @@ from .engine import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# How many consecutive frame intervals every light may be unavailable before the
+# run gives up (one is not enough: a bulb mid-reconnect flickers through
+# `unavailable`, and stopping on that would be worse than waiting a tick).
+UNAVAILABLE_TICKS_BEFORE_STOP = 2
+
 
 @dataclass
 class SceneConfig:
@@ -54,6 +59,11 @@ class SceneConfig:
     min_color_delta: int = DEFAULT_MIN_COLOR_DELTA
     min_brightness_delta: int = DEFAULT_MIN_BRIGHTNESS_DELTA
     restore_on_stop: bool = False
+    # End the run when every light in the scene reports unavailable, which is what
+    # a wall switch cutting the mains looks like: without this the runner keeps
+    # pushing frames into the void and the effect springs back to life the moment
+    # the bulbs are powered again.
+    stop_when_unavailable: bool = True
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any] | None) -> "SceneConfig":
@@ -69,6 +79,7 @@ class SceneConfig:
             min_color_delta=int(data.get("min_color_delta") or DEFAULT_MIN_COLOR_DELTA),
             min_brightness_delta=int(data.get("min_brightness_delta") or DEFAULT_MIN_BRIGHTNESS_DELTA),
             restore_on_stop=bool(data.get("restore_on_stop") or False),
+            stop_when_unavailable=bool(data.get("stop_when_unavailable", True)),
         )
         if not config.scene.get("name"):
             config.scene["name"] = config.name
@@ -86,6 +97,7 @@ class SceneConfig:
             "min_color_delta": self.min_color_delta,
             "min_brightness_delta": self.min_brightness_delta,
             "restore_on_stop": self.restore_on_stop,
+            "stop_when_unavailable": self.stop_when_unavailable,
         }
 
 
@@ -103,6 +115,7 @@ class SceneRunner:
         self.frames = 0
         self.calls = 0
         self.last_error: str | None = None
+        self.stop_reason: str | None = None
 
     # ------------------------------------------------------------ book-keeping
 
@@ -134,6 +147,7 @@ class SceneRunner:
             "frames": self.frames,
             "service_calls": self.calls,
             "elapsed": self.elapsed,
+            "stop_reason": self.stop_reason,
             "last_error": self.last_error,
         }
 
@@ -168,6 +182,7 @@ class SceneRunner:
         self.frames = 0
         self.calls = 0
         self.last_error = None
+        self.stop_reason = None
         self._started_at = time.monotonic()
 
         missing = [
@@ -217,9 +232,23 @@ class SceneRunner:
     # ------------------------------------------------------------------- loop
 
     async def _async_run(self) -> None:
+        unavailable_ticks = 0
         try:
             while True:
                 await self._async_push_frame()
+                if self._config.stop_when_unavailable:
+                    if self._all_lights_unavailable():
+                        unavailable_ticks += 1
+                        if unavailable_ticks >= UNAVAILABLE_TICKS_BEFORE_STOP:
+                            self.stop_reason = "lights_unavailable"
+                            _LOGGER.info(
+                                "Ceiling Scene Generator stopped '%s': every light in the scene is "
+                                "unavailable (wall switch or mains off?)",
+                                self._config.name,
+                            )
+                            break
+                    else:
+                        unavailable_ticks = 0
                 await asyncio.sleep(max(0.2, self._config.update_interval))
         except asyncio.CancelledError:
             raise
@@ -228,6 +257,23 @@ class SceneRunner:
             _LOGGER.exception("Ceiling Scene Generator runner stopped: %s", err)
         finally:
             self._notify()
+
+    def _all_lights_unavailable(self) -> bool:
+        """True when every mapped light exists but is unavailable.
+
+        A wall switch that cuts the mains makes the bulbs unavailable rather than
+        off; ending the run there is what stops the effect from springing back to
+        life the instant power returns.
+        """
+        seen = False
+        for light in resolve_lights(self._config.scene):
+            state = self.hass.states.get(light["entity_id"])
+            if state is None:
+                continue  # unknown entity: start() already warned about it
+            seen = True
+            if state.state not in ("unavailable", "unknown"):
+                return False
+        return seen
 
     async def _async_push_frame(self) -> None:
         elapsed = self.elapsed

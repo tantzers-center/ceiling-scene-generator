@@ -142,6 +142,21 @@ data:
 
 Anything you pass alongside `name` overrides the stored value for that run.
 
+### Options
+
+**Settings → Devices & services → Ceiling Scene Generator → Configure:**
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `update_interval` | 1.5 | Seconds between frames (see below). |
+| `transition` | 1.4 | Fade time sent with each frame; keep ≈ `update_interval`. |
+| `auto_resume` | **off** | Resume the last scene after a Home Assistant restart. |
+| `stop_when_unavailable` | **on** | End the run when every light in the scene is unavailable — that is what a wall switch cutting the mains looks like. Without it the runner keeps pushing frames into the void and the effect appears to "start by itself" the moment the bulbs are powered again. With it, a power cut ends the run cleanly (`stop_reason: lights_unavailable` shows on the switch). |
+| `switch_starts_generator` | **off** | Whether toggling the switch entity may start a run. Off means starting is always an explicit act — the card's **Start Generator** button or `ceiling_scene_generator.start` — so a dashboard tap, a voice command or a "turn everything on" scene can't set the ceiling moving. Turn it on if you *want* the toggle to replay the last scene. |
+
+The switch never starts a run on its own; it is a status handle (and a stop button) unless you enable
+`switch_starts_generator`. `switch.…turn_off` always stops.
+
 ---
 
 ## Services
@@ -282,6 +297,36 @@ continuous at 60 FPS in the preview.
 
 Typical live load, 12 fixtures with a moving wave: ~6 lights change per step, so ~4 packets/s at a
 1.5 s interval — and 0 when the wave is in a symmetric phase.
+
+### Update interval and transition
+
+Two settings decide how the motion looks and how much traffic it costs. They are set per entry
+(**Settings → Devices & services → Ceiling Scene Generator → Configure**), and any `start` call or
+card can override them for one run.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Update interval** | 1.5 s | How often a frame is computed and pushed. Every tick, each light that moved enough (`min_color_delta` 5 / `min_brightness_delta` 4) gets one `light.turn_on`. Lower = the effect follows your parameters more closely and responds faster to Stop; higher = fewer packets. |
+| **Transition** | 1.4 s | The fade time sent *with* each call — it tells the bulb "take this long to reach the new colour". This is what turns discrete frames into continuous motion: the bulb interpolates while the integration sleeps. |
+
+They are meant to be **roughly equal**. That relationship is the whole trick:
+
+- `transition ≈ update_interval` → smooth: as the bulb finishes one fade, the next frame arrives.
+- `transition` much **shorter** than the interval → visible stepping: each bulb snaps to its colour, sits there, then jumps again.
+- `transition` much **longer** than the interval → laggy and mushy: frames pile up on top of each other, and every fixture trails behind the geometry (a wave looks like it smears instead of travelling).
+- `transition: 0` → hard jumps; fine for checkerboard/step effects, harsh for waves.
+
+Starting points by hardware:
+
+| Your lights | Update interval | Transition |
+| --- | --- | --- |
+| Hue / Zigbee, responsive | 1.0 | 0.9 |
+| Wi-Fi cans (Tuya, Govee, Luxrite), a few fixtures | 1.5 | 1.4 |
+| Wi-Fi, many fixtures or a flaky ceiling | 2.5 | 2.4 |
+| Just want to watch it move on the canvas | 0.5 | 0.4 |
+
+If a bulb stutters or lags behind the rest, raise both together rather than raising the interval
+alone — that keeps the fade covering the gap.
 
 ---
 

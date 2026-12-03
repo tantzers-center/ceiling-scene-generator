@@ -21,7 +21,14 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, MANUFACTURER, NAME, SWITCH_UNIQUE_ID
+from .const import (
+    CONF_SWITCH_STARTS,
+    DEFAULT_SWITCH_STARTS,
+    DOMAIN,
+    MANUFACTURER,
+    NAME,
+    SWITCH_UNIQUE_ID,
+)
 from .runner import SceneRunner, SceneConfig
 from .storage import SceneStore
 
@@ -32,7 +39,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([CeilingSceneSwitch(data["runner"], data["store"])])
+    async_add_entities([CeilingSceneSwitch(data["runner"], data["store"], entry)])
 
 
 class CeilingSceneSwitch(SwitchEntity):
@@ -44,11 +51,24 @@ class CeilingSceneSwitch(SwitchEntity):
     _attr_name = None  # name comes from the device: "Ceiling Scene Generator"
     _attr_unique_id = SWITCH_UNIQUE_ID
 
-    def __init__(self, runner: SceneRunner, store: SceneStore) -> None:
+    def __init__(self, runner: SceneRunner, store: SceneStore, entry: ConfigEntry | None = None) -> None:
         self._runner = runner
         self._store = store
+        self._entry = entry
 
     # ------------------------------------------------------------ properties
+
+    @property
+    def switch_starts_generator(self) -> bool:
+        """Whether toggling this switch on is allowed to start a run.
+
+        Off by default: starting is an explicit act (the card's Start Generator
+        button or `ceiling_scene_generator.start`), so nothing runs just because
+        something toggled the switch - a dashboard tap, a voice assistant, an
+        automation, or a generic "turn everything on" scene.
+        """
+        options = getattr(self._entry, "options", None) or {}
+        return bool(options.get(CONF_SWITCH_STARTS, DEFAULT_SWITCH_STARTS))
 
     @property
     def is_on(self) -> bool:
@@ -69,11 +89,19 @@ class CeilingSceneSwitch(SwitchEntity):
         attributes: dict[str, Any] = {"ceiling_scene_generator": True}
         attributes.update(self._runner.snapshot())
         attributes["scenes"] = sorted(self._store.scenes)
+        attributes["starts_generator"] = self.switch_starts_generator
         return attributes
 
     # ---------------------------------------------------------------- control
 
     async def async_turn_on(self, **kwargs: Any) -> None:
+        if not self.switch_starts_generator:
+            raise HomeAssistantError(
+                "Ceiling Scene Generator: this switch does not start the generator. "
+                "Use the card's Start Generator button (or call ceiling_scene_generator.start). "
+                "Turn on 'Switch starts the generator' in the integration options if you do "
+                "want this toggle to start it."
+            )
         record = self._store.last_run
         if not record:
             raise HomeAssistantError(

@@ -48,7 +48,15 @@ SERVICE_LIST_SCENES = "list_scenes"
 CONF_UPDATE_INTERVAL = "update_interval"
 CONF_TRANSITION = "transition"
 CONF_AUTO_RESUME = "auto_resume"
+CONF_SWITCH_STARTS = "switch_starts_generator"
+CONF_STOP_WHEN_UNAVAILABLE = "stop_when_unavailable"
 DEFAULT_AUTO_RESUME = False
+# Nothing runs by itself: starting is always an explicit act (the card's Start
+# Generator button, or ceiling_scene_generator.start).
+DEFAULT_SWITCH_STARTS = False
+# A run ends by itself when every light in the scene is unavailable, which is
+# what a wall/mains switch cutting power looks like to Home Assistant.
+DEFAULT_STOP_WHEN_UNAVAILABLE = True
 
 # Frontend assets: served straight out of the custom component directory
 # (``custom_components/<domain>/`` is mounted at ``/<domain>/`` by HA).

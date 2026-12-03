@@ -20,9 +20,14 @@ from .const import (
     CARD_FILENAME,
     CARD_URL,
     CONF_AUTO_RESUME,
+    CONF_STOP_WHEN_UNAVAILABLE,
+    CONF_SWITCH_STARTS,
     CONF_TRANSITION,
     CONF_UPDATE_INTERVAL,
+    DEFAULT_AUTO_RESUME,
     DEFAULT_PALETTE,
+    DEFAULT_STOP_WHEN_UNAVAILABLE,
+    DEFAULT_SWITCH_STARTS,
     DEFAULT_TRANSITION,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
@@ -73,7 +78,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     store = SceneStore(hass)
     await store.async_load()
     runner = SceneRunner(hass)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"store": store, "runner": runner}
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
+        "store": store,
+        "runner": runner,
+        "entry": entry,
+    }
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_register_frontend(hass)
@@ -179,9 +188,29 @@ def _resolve_scene(payload: dict[str, Any], saved: dict[str, Any] | None) -> dic
     return dict(scene)
 
 
-def _build_config(payload: dict[str, Any], saved: dict[str, Any] | None, scene: dict[str, Any]) -> SceneConfig:
+def _entry_options(hass: HomeAssistant) -> dict[str, Any]:
+    """Options of the configured entry (empty when nothing is configured yet)."""
+    data = _data(hass)
+    if data is None:
+        return {}
+    entry = data.get("entry")
+    return dict(getattr(entry, "options", {}) or {})
+
+
+def _build_config(
+    payload: dict[str, Any],
+    saved: dict[str, Any] | None,
+    scene: dict[str, Any],
+    options: dict[str, Any] | None = None,
+) -> SceneConfig:
+    options = options or {}
+
     def pick(key: str, default: Any) -> Any:
-        for source in (payload, saved or {}, scene):
+        # payload (this call) -> saved scene -> the scene payload -> the
+        # integration's own options -> engine default. The options step used to be
+        # missing here, so the update interval and transition chosen during setup
+        # were silently ignored.
+        for source in (payload, saved or {}, scene, options):
             value = source.get(key) if isinstance(source, dict) else None
             if value not in (None, "", []):
                 return value
@@ -214,7 +243,11 @@ def _async_register_services(hass: HomeAssistant) -> None:
         payload = dict(call.data)
         saved = data["store"].get(payload.get("name") or "")
         scene = _resolve_scene(payload, saved)
-        config = _build_config(payload, saved, scene)
+        options = _entry_options(hass)
+        config = _build_config(payload, saved, scene, options)
+        config.stop_when_unavailable = bool(
+            options.get(CONF_STOP_WHEN_UNAVAILABLE, DEFAULT_STOP_WHEN_UNAVAILABLE)
+        )
         if payload.get("save"):
             await data["store"].async_save_scene(config.name, config.as_dict())
         # Remember this run before starting it: it is what `switch.turn_on`, the
@@ -239,7 +272,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         payload = dict(call.data)
         saved = data["store"].get(payload.get("name") or "")
         scene = _resolve_scene(payload, saved)
-        config = _build_config(payload, saved, scene)
+        config = _build_config(payload, saved, scene, _entry_options(hass))
         frames = int(payload.get("frames") or 8)
         transition = payload.get("transition")
         result = compile_script(
@@ -287,7 +320,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         # The whole payload goes in, so `effect:`, `params:`, `palette:`,
         # `update_interval:` and `transition:` given in the call are what gets
         # stored - not the defaults (previously they were silently dropped).
-        config = _build_config(payload, saved, dict(scene))
+        config = _build_config(payload, saved, dict(scene), _entry_options(hass))
         config.name = name
         record = config.as_dict()
         key = await data["store"].async_save_scene(name, record)
@@ -375,7 +408,9 @@ def _default_options() -> dict[str, Any]:
     return {
         CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL,
         CONF_TRANSITION: DEFAULT_TRANSITION,
-        CONF_AUTO_RESUME: False,
+        CONF_AUTO_RESUME: DEFAULT_AUTO_RESUME,
+        CONF_STOP_WHEN_UNAVAILABLE: DEFAULT_STOP_WHEN_UNAVAILABLE,
+        CONF_SWITCH_STARTS: DEFAULT_SWITCH_STARTS,
     }
 
 

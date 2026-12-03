@@ -7,7 +7,9 @@
         "data": {
           "update_interval": "Update interval (seconds)",
           "transition": "Light transition (seconds)",
-          "auto_resume": "Resume the last scene after a Home Assistant restart"
+          "auto_resume": "Resume the last scene after a Home Assistant restart",
+          "stop_when_unavailable": "End the run when every light is unavailable (mains switch off)",
+          "switch_starts_generator": "Let the switch entity start the generator"
         }
       }
     },
@@ -22,7 +24,9 @@
         "data": {
           "update_interval": "Update interval (seconds)",
           "transition": "Light transition (seconds)",
-          "auto_resume": "Resume the last scene after a Home Assistant restart"
+          "auto_resume": "Resume the last scene after a Home Assistant restart",
+          "stop_when_unavailable": "End the run when every light is unavailable (mains switch off)",
+          "switch_starts_generator": "Let the switch entity start the generator"
         }
       }
     }

@@ -42,7 +42,7 @@ from typing import Any, Iterable, Mapping, Sequence
 # Constants
 # --------------------------------------------------------------------------- #
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 TAU = math.pi * 2.0
 

@@ -11,9 +11,13 @@ from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
     CONF_AUTO_RESUME,
+    CONF_STOP_WHEN_UNAVAILABLE,
+    CONF_SWITCH_STARTS,
     CONF_TRANSITION,
     CONF_UPDATE_INTERVAL,
     DEFAULT_AUTO_RESUME,
+    DEFAULT_STOP_WHEN_UNAVAILABLE,
+    DEFAULT_SWITCH_STARTS,
     DEFAULT_TRANSITION,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
@@ -36,6 +40,14 @@ def _options_schema(current: dict[str, Any] | None = None) -> vol.Schema:
             vol.Optional(
                 CONF_AUTO_RESUME,
                 default=current.get(CONF_AUTO_RESUME, DEFAULT_AUTO_RESUME),
+            ): bool,
+            vol.Optional(
+                CONF_STOP_WHEN_UNAVAILABLE,
+                default=current.get(CONF_STOP_WHEN_UNAVAILABLE, DEFAULT_STOP_WHEN_UNAVAILABLE),
+            ): bool,
+            vol.Optional(
+                CONF_SWITCH_STARTS,
+                default=current.get(CONF_SWITCH_STARTS, DEFAULT_SWITCH_STARTS),
             ): bool,
         }
     )
