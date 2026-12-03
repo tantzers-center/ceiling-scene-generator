@@ -72,9 +72,13 @@ async def start_scene(hass, **extra):
 async def test_entry_loads_and_registers_the_six_services(hass, csg_entry):
     services = hass.services.async_services().get(DOMAIN, {})
     assert set(ALL_SERVICES) <= set(services), f"missing services: {sorted(set(ALL_SERVICES) - set(services))}"
-    assert services[SERVICE_STOP]["supports_response"] is not None, (
-        "stop must advertise a response: it used to reject return_response"
-    )
+
+    stop = services[SERVICE_STOP]
+    supports = getattr(stop, "supports_response", None)  # newer cores return a Service object
+    if supports is None and isinstance(stop, dict):
+        supports = stop.get("supports_response")
+    assert supports is not None, "stop must advertise a response: it used to reject return_response"
+    assert "OPTIONAL" in str(supports).upper(), f"stop response should be optional, got {supports!r}"
 
 
 async def test_switch_entity_id_comes_from_the_device_name(hass, csg_entry):
@@ -109,20 +113,30 @@ async def test_switch_turn_on_does_not_start_by_default(hass, csg_entry):
     assert runner.active is False, "a toggle must not start the generator"
 
 
-async def test_switch_starts_only_when_the_option_is_enabled(hass, csg_entry, light_entities, light_turn_on):
-    runner = bundle(hass, csg_entry)["runner"]
-    await start_scene(hass)
-    assert runner.active is True
-    await hass.services.async_call(DOMAIN, SERVICE_STOP, {}, blocking=True)
-
+async def test_switch_starts_only_when_the_option_is_enabled(hass, csg_entry):
+    """Enabling the option is what lets the toggle replay the last run."""
     hass.config_entries.async_update_entry(
         csg_entry, options={**csg_entry.options, CONF_SWITCH_STARTS: True}
     )
     await hass.async_block_till_done()
-    assert hass.states.get(SWITCH_ENTITY_ID).attributes.get("starts_generator") is True
 
+    # Re-read the bundle: changing options reloads the entry, so the runner may be new.
+    runner = bundle(hass, csg_entry)["runner"]
+    assert bundle(hass, csg_entry)["entry"].options.get(CONF_SWITCH_STARTS) is True
+
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": SWITCH_ENTITY_ID}, blocking=True
+        )
+    assert "No ceiling scene to start yet" in str(err.value)  # nothing has run yet
+
+    await start_scene(hass, save=True)  # writes last_run
+    await hass.services.async_call(DOMAIN, SERVICE_STOP, {}, blocking=True)
+
+    runner = bundle(hass, csg_entry)["runner"]
     await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH_ENTITY_ID}, blocking=True)
     assert runner.active is True, "with the option enabled the switch replays the last run"
+    await hass.services.async_call(DOMAIN, SERVICE_STOP, {}, blocking=True)
 
 
 async def test_switch_turn_off_stops_the_run(hass, csg_entry, light_entities, light_turn_on):
@@ -209,7 +223,7 @@ async def test_unavailable_lights_can_be_kept_running(hass, csg_entry, light_ent
 # 5. Scenes remember what was saved
 # --------------------------------------------------------------------------- #
 
-async def test_save_scene_keeps_effect_params_and_palette(hass, csg_entry):
+async def test_save_scene_keeps_effect_params_and_palette(hass, csg_entry, light_entities, light_turn_on):
     result = await hass.services.async_call(
         DOMAIN,
         SERVICE_SAVE_SCENE,
@@ -270,11 +284,21 @@ async def test_switch_scene_list_refreshes_after_save_and_delete(hass, csg_entry
 
 async def test_options_supply_the_timing_defaults(hass, csg_entry, light_entities, light_turn_on):
     """The options step used to be ignored: a run always used the engine defaults."""
-    runner = bundle(hass, csg_entry)["runner"]
-    await hass.services.async_call(
+    options = dict(bundle(hass, csg_entry)["entry"].options)
+    print("entry options:", options)
+    assert options.get(CONF_UPDATE_INTERVAL) == 0.2, (
+        "the fixture's options did not reach the entry, so nothing can be asserted about "
+        f"how they are used: {options}"
+    )
+
+    result = await hass.services.async_call(
         DOMAIN, SERVICE_START, {"scene": SCENE}, blocking=True, return_response=True
     )
-    assert runner.config.update_interval == 0.2, "the configured update interval was ignored"
+    print("start snapshot:", result)
+    runner = bundle(hass, csg_entry)["runner"]
+    assert runner.config.update_interval == 0.2, (
+        f"the configured update interval was ignored, run used {runner.config.update_interval}"
+    )
     assert runner.config.transition == 0.2, "the configured transition was ignored"
     await hass.services.async_call(DOMAIN, SERVICE_STOP, {}, blocking=True)
 
