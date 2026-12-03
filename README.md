@@ -348,8 +348,24 @@ npm install --prefix tools
 
 `tests/` covers the engine contract for all ten effects, palette interpolation and wrapping, the
 layout builder (grid/brick, clamping, slugified entity ids), rate-limited frame diffing, the YAML
-writer round-trip through a real parser, the compiled script structure and timing, and the
-Python↔JavaScript parity sweep.
+writer round-trip through a real parser, the compiled script structure and timing, the
+Python↔JavaScript parity sweep, the runner's stop-on-power-cut behaviour, the generated studio and
+`dist/` bundle freshness, and text files' line endings (the studio embeds them verbatim).
+
+### In-process Home Assistant tests
+
+`tests_ha/` boots a real Home Assistant core in-process (`pytest-homeassistant-custom-component`) and
+drives the config entry, the switch and the six services:
+
+```bash
+python -m pip install pytest pytest-homeassistant-custom-component
+python -m pytest tests_ha -q
+```
+
+They cover the behaviours that unit tests can't reach: that a fresh entry runs nothing, that the
+switch cannot start a run unless you opt in, that a mains switch cutting power ends the run, that
+`save_scene` keeps the effect/params/palette you gave it, and that the integration options are
+actually used. CI runs them on Ubuntu. See `tests_ha/README.md` for why they don't run on Windows.
 
 ---
 
