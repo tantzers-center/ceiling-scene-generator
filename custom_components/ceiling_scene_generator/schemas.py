@@ -15,8 +15,6 @@ from .const import (
     DEFAULT_FRAMES,
     DEFAULT_MIN_BRIGHTNESS_DELTA,
     DEFAULT_MIN_COLOR_DELTA,
-    DEFAULT_TRANSITION,
-    DEFAULT_UPDATE_INTERVAL,
     EFFECTS,
     GRID_MODES,
     PALETTES,
@@ -110,12 +108,13 @@ START_SCHEMA = vol.Schema(
         vol.Optional("effect"): vol.In(EFFECTS),
         vol.Optional("params"): PARAMS_SCHEMA,
         vol.Optional("palette"): cv_palette,
-        vol.Optional("update_interval", default=DEFAULT_UPDATE_INTERVAL): vol.All(
-            vol.Coerce(float), vol.Range(min=0.2, max=60)
-        ),
-        vol.Optional("transition", default=DEFAULT_TRANSITION): vol.All(
-            vol.Coerce(float), vol.Range(min=0, max=60)
-        ),
+        # No `default=` here on purpose: voluptuous would bake the engine default
+        # into every call, and the call payload is consulted before the integration
+        # options - which would make the update interval and transition chosen in
+        # the options step impossible to use. Absent keys stay absent and the
+        # precedence in __init__._build_config applies.
+        vol.Optional("update_interval"): vol.All(vol.Coerce(float), vol.Range(min=0.2, max=60)),
+        vol.Optional("transition"): vol.All(vol.Coerce(float), vol.Range(min=0, max=60)),
         vol.Optional("min_color_delta", default=DEFAULT_MIN_COLOR_DELTA): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=255)
         ),

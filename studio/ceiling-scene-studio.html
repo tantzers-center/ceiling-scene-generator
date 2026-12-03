@@ -671,7 +671,7 @@ var CSG_FILES = [
   {path: "custom_components/ceiling_scene_generator/const.py", size: 2184},
   {path: "custom_components/ceiling_scene_generator/engine.py", size: 26758},
   {path: "custom_components/ceiling_scene_generator/runner.py", size: 13638},
-  {path: "custom_components/ceiling_scene_generator/schemas.py", size: 6209},
+  {path: "custom_components/ceiling_scene_generator/schemas.py", size: 6433},
   {path: "custom_components/ceiling_scene_generator/script_compiler.py", size: 11606},
   {path: "custom_components/ceiling_scene_generator/services.yaml", size: 8221},
   {path: "custom_components/ceiling_scene_generator/storage.py", size: 3372},
@@ -3288,7 +3288,7 @@ class SceneRunner:
             )
         self._restore = {}
 </script>
-<script type="text/plain" data-csg-file="custom_components/ceiling_scene_generator/schemas.py" data-csg-size="6209">"""Voluptuous schemas for the Ceiling Scene Generator services.
+<script type="text/plain" data-csg-file="custom_components/ceiling_scene_generator/schemas.py" data-csg-size="6433">"""Voluptuous schemas for the Ceiling Scene Generator services.
 
 Kept in their own module so the other modules stay importable without
 ``voluptuous``/``homeassistant`` (useful for the pure engine test suite).
@@ -3305,8 +3305,6 @@ from .const import (
     DEFAULT_FRAMES,
     DEFAULT_MIN_BRIGHTNESS_DELTA,
     DEFAULT_MIN_COLOR_DELTA,
-    DEFAULT_TRANSITION,
-    DEFAULT_UPDATE_INTERVAL,
     EFFECTS,
     GRID_MODES,
     PALETTES,
@@ -3400,12 +3398,13 @@ START_SCHEMA = vol.Schema(
         vol.Optional("effect"): vol.In(EFFECTS),
         vol.Optional("params"): PARAMS_SCHEMA,
         vol.Optional("palette"): cv_palette,
-        vol.Optional("update_interval", default=DEFAULT_UPDATE_INTERVAL): vol.All(
-            vol.Coerce(float), vol.Range(min=0.2, max=60)
-        ),
-        vol.Optional("transition", default=DEFAULT_TRANSITION): vol.All(
-            vol.Coerce(float), vol.Range(min=0, max=60)
-        ),
+        # No `default=` here on purpose: voluptuous would bake the engine default
+        # into every call, and the call payload is consulted before the integration
+        # options - which would make the update interval and transition chosen in
+        # the options step impossible to use. Absent keys stay absent and the
+        # precedence in __init__._build_config applies.
+        vol.Optional("update_interval"): vol.All(vol.Coerce(float), vol.Range(min=0.2, max=60)),
+        vol.Optional("transition"): vol.All(vol.Coerce(float), vol.Range(min=0, max=60)),
         vol.Optional("min_color_delta", default=DEFAULT_MIN_COLOR_DELTA): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=255)
         ),

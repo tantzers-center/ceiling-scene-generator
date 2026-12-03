@@ -33,6 +33,7 @@ from pytest_homeassistant_custom_component.common import (  # noqa: E402
 
 from custom_components.ceiling_scene_generator.const import (  # noqa: E402
     CONF_AUTO_RESUME,
+    CONF_SWITCH_STARTS,
     CONF_TRANSITION,
     CONF_UPDATE_INTERVAL,
     DOMAIN,
@@ -116,26 +117,64 @@ async def enable_http(hass):
     await hass.async_block_till_done()
 
 
-@pytest.fixture
-async def csg_entry(hass, enable_http):
-    """Add and set up the (single) ceiling_scene_generator config entry."""
+async def _setup_entry(hass, options: dict):
+    """Add and set up one config entry with `options`, and return it."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         title=NAME,
         data={},
-        options={
-            CONF_UPDATE_INTERVAL: 0.2,
-            CONF_TRANSITION: 0.2,
-            CONF_AUTO_RESUME: False,
-        },
+        options=options,
         unique_id=DOMAIN,
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    yield entry
+    return entry
+
+
+async def _teardown_entry(hass, entry):
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+@pytest.fixture
+async def csg_entry(hass, enable_http):
+    """Add and set up the (single) ceiling_scene_generator config entry.
+
+    Notable in these options: a 0.2 s interval so a run produces frames within a test,
+    and everything that could start a run by itself left at its default (off).
+    """
+    entry = await _setup_entry(
+        hass,
+        {
+            CONF_UPDATE_INTERVAL: 0.2,
+            CONF_TRANSITION: 0.2,
+            CONF_AUTO_RESUME: False,
+        },
+    )
+    yield entry
+    await _teardown_entry(hass, entry)
+
+
+@pytest.fixture
+async def csg_entry_switching(hass, enable_http):
+    """Same entry, but with 'let the switch start the generator' enabled.
+
+    Its own fixture (rather than flipping the option on ``csg_entry``) because changing
+    options reloads the entry, and the reload replaces the runner the entity holds -
+    which makes assertions about "the runner" ambiguous.
+    """
+    entry = await _setup_entry(
+        hass,
+        {
+            CONF_UPDATE_INTERVAL: 0.2,
+            CONF_TRANSITION: 0.2,
+            CONF_AUTO_RESUME: False,
+            CONF_SWITCH_STARTS: True,
+        },
+    )
+    yield entry
+    await _teardown_entry(hass, entry)
 
 
 @pytest.fixture

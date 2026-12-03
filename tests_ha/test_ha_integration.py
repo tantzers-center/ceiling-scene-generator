@@ -113,16 +113,11 @@ async def test_switch_turn_on_does_not_start_by_default(hass, csg_entry):
     assert runner.active is False, "a toggle must not start the generator"
 
 
-async def test_switch_starts_only_when_the_option_is_enabled(hass, csg_entry):
+async def test_switch_starts_only_when_the_option_is_enabled(hass, csg_entry_switching):
     """Enabling the option is what lets the toggle replay the last run."""
-    hass.config_entries.async_update_entry(
-        csg_entry, options={**csg_entry.options, CONF_SWITCH_STARTS: True}
-    )
-    await hass.async_block_till_done()
-
-    # Re-read the bundle: changing options reloads the entry, so the runner may be new.
-    runner = bundle(hass, csg_entry)["runner"]
-    assert bundle(hass, csg_entry)["entry"].options.get(CONF_SWITCH_STARTS) is True
+    entry = csg_entry_switching
+    runner = bundle(hass, entry)["runner"]
+    assert entry.options.get(CONF_SWITCH_STARTS) is True
 
     with pytest.raises(HomeAssistantError) as err:
         await hass.services.async_call(
@@ -130,10 +125,10 @@ async def test_switch_starts_only_when_the_option_is_enabled(hass, csg_entry):
         )
     assert "No ceiling scene to start yet" in str(err.value)  # nothing has run yet
 
-    await start_scene(hass, save=True)  # writes last_run
+    await start_scene(hass)  # writes last_run
     await hass.services.async_call(DOMAIN, SERVICE_STOP, {}, blocking=True)
+    assert runner.active is False
 
-    runner = bundle(hass, csg_entry)["runner"]
     await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH_ENTITY_ID}, blocking=True)
     assert runner.active is True, "with the option enabled the switch replays the last run"
     await hass.services.async_call(DOMAIN, SERVICE_STOP, {}, blocking=True)
