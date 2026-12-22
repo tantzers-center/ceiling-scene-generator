@@ -89,6 +89,8 @@ class CeilingSceneSwitch(SwitchEntity):
         attributes: dict[str, Any] = {"ceiling_scene_generator": True}
         attributes.update(self._runner.snapshot())
         attributes["scenes"] = sorted(self._store.scenes)
+        attributes["rooms"] = sorted(self._store.scenes)
+        attributes["active_room"] = self._store.active_room
         attributes["starts_generator"] = self.switch_starts_generator
         return attributes
 

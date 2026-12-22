@@ -32,7 +32,6 @@ from pytest_homeassistant_custom_component.common import (  # noqa: E402
 )
 
 from custom_components.ceiling_scene_generator.const import (  # noqa: E402
-    CONF_AUTO_RESUME,
     CONF_SWITCH_STARTS,
     CONF_TRANSITION,
     CONF_UPDATE_INTERVAL,
@@ -149,7 +148,6 @@ async def csg_entry(hass, enable_http):
         {
             CONF_UPDATE_INTERVAL: 0.2,
             CONF_TRANSITION: 0.2,
-            CONF_AUTO_RESUME: False,
         },
     )
     yield entry
@@ -169,7 +167,6 @@ async def csg_entry_switching(hass, enable_http):
         {
             CONF_UPDATE_INTERVAL: 0.2,
             CONF_TRANSITION: 0.2,
-            CONF_AUTO_RESUME: False,
             CONF_SWITCH_STARTS: True,
         },
     )

@@ -234,7 +234,7 @@ class PaletteHelperTest(unittest.TestCase):
     def test_palette_hex_list_and_presets(self) -> None:
         self.assertEqual(script_compiler.palette_hex_list("sunset")[0], "#FF6B35")
         presets = script_compiler.palette_presets()
-        self.assertEqual(len(presets), 8)
+        self.assertEqual(len(presets), 20)
         self.assertEqual(presets["ice"][-1], "#FFFFFF")
 
     def test_default_params_copy(self) -> None:

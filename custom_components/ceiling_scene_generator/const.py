@@ -35,6 +35,8 @@ STORAGE_VERSION = 1
 STORAGE_MINOR_VERSION = 1
 SAVED_SCENES = "scenes"
 SAVED_LAST_RUN = "last_run"
+SAVED_ACTIVE_ROOM = "active_room"
+SAVED_WORKSPACE = "workspace"
 
 # Services
 SERVICE_START = "start"
@@ -43,6 +45,7 @@ SERVICE_SAVE_AS_SCRIPT = "save_as_script"
 SERVICE_SAVE_SCENE = "save_scene"
 SERVICE_DELETE_SCENE = "delete_scene"
 SERVICE_LIST_SCENES = "list_scenes"
+SERVICE_SAVE_WORKSPACE = "save_workspace"
 
 # Config entry options
 CONF_UPDATE_INTERVAL = "update_interval"

@@ -24,7 +24,7 @@
    * ====================================================================== */
 
   var ENGINE = (function () {
-    var VERSION = '1.3.1';
+    var VERSION = '1.4.0';
 
     var EFFECTS = [
       'linear_wave', 'radial_pulse', 'checkerboard_breathe', 'diagonal_runs',
@@ -66,7 +66,19 @@
       forest: { name: 'Forest', colors: ['#0B3D0B', '#1E7A34', '#62A744', '#C7E59C', '#2F5D3A'] },
       aurora: { name: 'Aurora', colors: ['#00C2A8', '#3BD4AE', '#7B61FF', '#1B1464', '#00E5FF'] },
       ember: { name: 'Ember', colors: ['#1A0000', '#5C1010', '#C1292E', '#FF7A18', '#FFD166'] },
-      ice: { name: 'Ice', colors: ['#061B33', '#0E4C92', '#3FA9F5', '#A8E6FF', '#FFFFFF'] }
+      ice: { name: 'Ice', colors: ['#061B33', '#0E4C92', '#3FA9F5', '#A8E6FF', '#FFFFFF'] },
+      midnight: { name: 'Midnight', colors: ['#0B1026', '#1B2A6B', '#3B4CCA', '#7B8CDE', '#E8ECFF'] },
+      neon: { name: 'Neon Dream', colors: ['#FF00A8', '#FF5E00', '#FFE600', '#00FF9F', '#00B8FF', '#7A00FF'] },
+      goldenhour: { name: 'Golden Hour', colors: ['#2B0F00', '#7A3B00', '#E08A00', '#FFC857', '#FFF1B5'] },
+      sakura: { name: 'Sakura', colors: ['#3A0A1E', '#A8365F', '#F06A94', '#FFB3C7', '#FFE3EC'] },
+      tropical: { name: 'Tropical', colors: ['#004B49', '#00A896', '#02C39A', '#F0F3BD', '#FF9F1C'] },
+      volcano: { name: 'Volcano', colors: ['#0D0000', '#3E0000', '#8C1C13', '#E63946', '#FF9F1C'] },
+      arctic: { name: 'Arctic', colors: ['#001F3F', '#0074D9', '#7FDBFF', '#B3E5FC', '#FFFFFF'] },
+      lavender: { name: 'Lavender Haze', colors: ['#2E1A47', '#6A4C93', '#9D7BD8', '#C8B6FF', '#F1E9FF'] },
+      mono: { name: 'Monochrome', colors: ['#0A0A0A', '#2B2B2B', '#6B6B6B', '#BDBDBD', '#FFFFFF'] },
+      mint: { name: 'Mint Fresh', colors: ['#00332B', '#006D5B', '#2EC4B6', '#9FF7C9', '#E8FFF5'] },
+      cottoncandy: { name: 'Cotton Candy', colors: ['#FF9AA2', '#FFB7B2', '#FFDAC1', '#E2F0CB', '#B5EAD7', '#C7CEEA'] },
+      desert: { name: 'Desert Dusk', colors: ['#2B1B12', '#7C4A2D', '#C68B59', '#E8B87D', '#F7E3C0'] }
     };
 
     var DEFAULT_PALETTE = 'sunset';
@@ -618,7 +630,19 @@
     '.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:10.5px;color:var(--cse-muted);margin-top:7px}',
     '.kv{font-size:11px;color:var(--cse-muted)}',
     '.chk{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--cse-muted);cursor:pointer}',
-    '.chk input{width:14px;height:14px;accent-color:var(--cse-accent)}'
+    '.chk input{width:14px;height:14px;accent-color:var(--cse-accent)}',
+    '.rooms{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px}',
+    '.rooms-label{font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:var(--cse-muted)}',
+    '.room-pill{font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid var(--cse-line);background:transparent;color:var(--cse-muted)}',
+    '.room-pill.active{background:var(--cse-accent);border-color:var(--cse-accent);color:#06121F;font-weight:700}',
+    '.room-pill.add{border-style:dashed}',
+    '.panel-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}',
+    '.panel-head h4{margin:0}',
+    '.deploy-menu{margin-top:10px;border-top:1px solid var(--cse-line);padding-top:10px}',
+    '.deploy-section{margin-top:12px}',
+    'canvas.fx-thumb{width:100%;height:74px;border-radius:8px;background:#0B1120;border:1px solid var(--cse-line);margin-bottom:6px;display:block;pointer-events:none}',
+    'button.effect{display:block;text-align:left}',
+    '.rooms .hint{font-size:11px}',
   ].join('');
 
   function el(tag, props) {
@@ -685,7 +709,15 @@
       this._effect = 'linear_wave';
       this._params = Object.assign({}, ENGINE.DEFAULT_PARAMS);
       this._palette = ENGINE.PALETTES[ENGINE.DEFAULT_PALETTE].colors.slice();
-      this._tab = 'layout';
+      this._tab = 'palette';
+      this._rooms = {};            // saved rooms: name -> record
+      this._activeRoom = null;      // the room being shown / edited
+      this._restoring = false;      // true while saved state is being loaded
+      this._stateLoaded = false;
+      this._persistTimer = null;
+      this._thumbTimer = null;
+      this._thumbCanvases = [];
+      this._deployMenu = false;     // burger menu in the Deploy tab
       this._snap = true;
       this._labels = true;
       this._selected = null;
@@ -728,6 +760,10 @@
     set hass(hass) {
       var first = !this._hass;
       this._hass = hass;
+      if (!this._stateLoaded) {
+        this._stateLoaded = true;
+        this._restoreState();
+      }
       if (this._loaded && first) this._render();
       else this._updateStatus();
     }
@@ -738,6 +774,10 @@
       this._render();
       this._loaded = true;
       this._startLoop();
+      if (this._hass && !this._stateLoaded) {
+        this._stateLoaded = true;
+        this._restoreState();
+      }
     }
 
     disconnectedCallback() {
@@ -763,10 +803,12 @@
       this._refs.canvas.addEventListener('pointerup', function (ev) { self._onPointerUp(ev); });
 
       this._refs.head = el('div', { class: 'head' });
+      this._refs.rooms = el('div', { class: 'rooms' });
       this._refs.status = el('div', { class: 'status' });
 
       var wrap = el('div', { class: 'wrap' });
       wrap.appendChild(this._refs.head);
+      wrap.appendChild(this._refs.rooms);
       wrap.appendChild(el('div', { class: 'legend' }, [
         el('span', { class: 'mono', text: 'drag a light to move it' }),
         el('span', { class: 'mono', text: 'shift = fine adjust' }),
@@ -789,6 +831,7 @@
       root.appendChild(card);
 
       this._renderHead();
+      this._renderRooms();
       if (!this._previewOnly) {
         this._renderTabs();
         this._renderPanel();
@@ -841,9 +884,9 @@
     _renderTabs() {
       var self = this;
       var tabs = [
-        ['layout', 'Room & Lights'],
-        ['effects', 'Effects'],
         ['palette', 'Palette'],
+        ['effects', 'Effect'],
+        ['layout', 'Room & Lights'],
         ['deploy', 'Deploy']
       ];
       this._refs.tabs.innerHTML = '';
@@ -865,12 +908,264 @@
         effects: this._panelEffects.bind(this),
         palette: this._panelPalette.bind(this),
         deploy: this._panelDeploy.bind(this)
-      }[this._tab] || this._panelLayout.bind(this);
+      }[this._tab] || this._panelPalette.bind(this);
       renderer(host);
       this._emitChange();
     }
 
     /* --------------------------------------------------------------- layout */
+
+
+    /* ------------------------------------------------------- rooms & state */
+
+    _roomPayload() {
+      return {
+        name: this._scene.name || 'Ceiling',
+        scene: this._scenePayload(),
+        effect: this._effect,
+        params: this._paramsPayload(),
+        palette: this._palette.slice(),
+        update_interval: Number(this._updateInterval),
+        transition: Number(this._transition)
+      };
+    }
+
+    _schedulePersist() {
+      if (this._restoring || !this._hass) return;
+      var self = this;
+      if (this._persistTimer) clearTimeout(this._persistTimer);
+      this._persistTimer = setTimeout(function () {
+        self._persistTimer = null;
+        self._persistNow();
+      }, 800);
+    }
+
+    async _persistNow() {
+      if (!this._hass || this._restoring) return;
+      try {
+        await this._callService('save_workspace', this._roomPayload());
+      } catch (err) { /* keep editing; the next edit retries */ }
+    }
+
+    async _restoreState() {
+      if (!this._hass) return;
+      this._restoring = true;
+      try {
+        var response = await this._callService('list_scenes', {}, true);
+        var rooms = (response && (response.rooms || response.scenes)) || {};
+        this._rooms = rooms;
+        this._activeRoom = (response && response.active_room) || null;
+        var workspace = response && response.workspace;
+        var record = null;
+        if (this._activeRoom && rooms[this._activeRoom]) record = rooms[this._activeRoom];
+        else if (workspace) record = workspace;
+        else if (this._activeRoom && rooms[this._activeRoom]) record = rooms[this._activeRoom];
+        if (record) {
+          this._applyRecord(record, true);
+          if (!this._activeRoom && record.name && rooms[record.name]) this._activeRoom = record.name;
+        }
+      } catch (err) { /* fall back to the built-in default room */ }
+      this._restoring = false;
+      this._renderRooms();
+      this._renderHead();
+    }
+
+    _renderRooms() {
+      var host = this._refs.rooms;
+      if (!host) return;
+      var self = this;
+      host.innerHTML = '';
+      var names = Object.keys(this._rooms || {});
+      host.appendChild(el('span', { class: 'rooms-label', text: 'Rooms' }));
+      names.forEach(function (name) {
+        host.appendChild(el('button', {
+          class: 'room-pill' + (self._activeRoom === name ? ' active' : ''),
+          text: name,
+          title: 'Switch to this room',
+          onclick: function () { self._selectRoom(name); }
+        }));
+      });
+      host.appendChild(el('button', {
+        class: 'room-pill add', text: '+ Room', title: 'Save the current layout as a new room',
+        onclick: function () { self._addRoom(); }
+      }));
+      if (!names.length) {
+        host.appendChild(el('span', { class: 'hint', text: 'press + Room to save this ceiling' }));
+      }
+    }
+
+    async _selectRoom(name) {
+      var record = this._rooms && this._rooms[name];
+      if (!record) return;
+      this._activeRoom = name;
+      this._applyRecord(Object.assign({}, record, { name: name }));
+      this._renderRooms();
+      await this._persistNow();
+      this._updateStatus();
+    }
+
+    async _addRoom() {
+      var names = Object.keys(this._rooms || {});
+      var suggested = 'Room ' + (names.length + 1);
+      var input = (typeof window !== 'undefined' && window.prompt)
+        ? window.prompt('Name this room', suggested) : suggested;
+      if (input === null || input === undefined) return;
+      var name = String(input).trim();
+      if (!name) return;
+      if (this._rooms && this._rooms[name]) {
+        this._setStatus('A room called "' + name + '" already exists - switching to it.');
+        this._selectRoom(name);
+        return;
+      }
+      this._scene.name = name;
+      this._activeRoom = name;
+      var payload = this._roomPayload();
+      try {
+        await this._callService('save_scene', payload, true);
+        this._rooms = this._rooms || {};
+        this._rooms[name] = Object.assign({}, payload, { name: name });
+        this._setStatus('Room "' + name + '" added.');
+      } catch (err) {
+        this._setStatus('Could not add room: ' + (err && err.message ? err.message : String(err)));
+      }
+      this._renderRooms();
+      this._renderHead();
+      this._renderPanel();
+      this._persistNow();
+    }
+
+    async _deleteRoom() {
+      var name = this._activeRoom;
+      if (!name || !this._rooms || !this._rooms[name]) return;
+      if (typeof window !== 'undefined' && window.confirm && !window.confirm('Delete room "' + name + '"?')) return;
+      try {
+        await this._callService('delete_scene', { name: name }, true);
+        delete this._rooms[name];
+        this._activeRoom = null;
+        this._setStatus('Room "' + name + '" deleted.');
+      } catch (err) {
+        this._setStatus('Delete failed: ' + (err && err.message ? err.message : String(err)));
+      }
+      this._renderRooms();
+      this._renderHead();
+      this._renderPanel();
+    }
+
+    async _saveRoom() {
+      var name = String(this._scene.name || 'Ceiling').trim() || 'Ceiling';
+      this._scene.name = name;
+      try {
+        var payload = this._roomPayload();
+        await this._callService('save_scene', payload, true);
+        this._rooms = this._rooms || {};
+        this._rooms[name] = Object.assign({}, payload, { name: name });
+        this._activeRoom = name;
+        this._setStatus('Room "' + name + '" saved.');
+      } catch (err) {
+        this._setStatus('Save failed: ' + (err && err.message ? err.message : String(err)));
+      }
+      this._renderRooms();
+      this._renderHead();
+      this._persistNow();
+    }
+
+    _applyRecord(record, silent) {
+      if (!record) return;
+      if (record.scene && record.scene.lights) this._scene = JSON.parse(JSON.stringify(record.scene));
+      if (record.effect && ENGINE.EFFECTS.indexOf(record.effect) >= 0) this._effect = record.effect;
+      if (record.params) this._params = ENGINE.resolveParams(record.params);
+      if (record.palette) this._palette = ENGINE.normalizePalette(record.palette).map(ENGINE.colorHex);
+      if (record.update_interval) this._updateInterval = Number(record.update_interval) || this._updateInterval;
+      if (record.transition) this._transition = Number(record.transition) || this._transition;
+      if (this._scene.grid) this._gridForm = Object.assign(this._gridForm, this._scene.grid);
+      this._selected = null;
+      if (!silent) this._setStatus('Switched to room "' + (record.name || this._scene.name) + '".');
+      this._renderPanel();
+      this._renderHead();
+      this._renderRooms();
+    }
+
+    /* --------------------------------------------- animated effect thumbnails */
+
+    _thumbScene() {
+      if (this.__thumbScene) return this.__thumbScene;
+      var width = 4.8, height = 3.0, pad = 0.45, rows = 2, cols = 3;
+      var lights = [];
+      for (var r = 0; r < rows; r++) {
+        for (var c = 0; c < cols; c++) {
+          lights.push({
+            entity_id: 'light.fx_' + (r * cols + c + 1),
+            x: pad + (c + 0.5) * (width - 2 * pad) / cols,
+            y: pad + (r + 0.5) * (height - 2 * pad) / rows,
+            row: r, col: c
+          });
+        }
+      }
+      this.__thumbScene = {
+        name: 'Effect preview',
+        room: { width: width, height: height, padding: pad },
+        grid: { rows: rows, cols: cols, mode: 'grid' },
+        lights: lights
+      };
+      return this.__thumbScene;
+    }
+
+    _startThumbLoop() {
+      var self = this;
+      if (this._thumbTimer) clearInterval(this._thumbTimer);
+      this._thumbTimer = setInterval(function () {
+        if (self._tab !== 'effects' || !self._thumbCanvases || !self._thumbCanvases.length) return;
+        var t = (Date.now() / 1000) % 5;
+        self._thumbCanvases.forEach(function (entry) {
+          if (!entry.canvas.isConnected) return;
+          self._drawThumb(entry.canvas, entry.effect, t);
+        });
+      }, 90);
+    }
+
+    _drawThumb(canvas, effect, t) {
+      var scene = this._thumbScene();
+      var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+      var width = canvas.clientWidth || 140;
+      var height = canvas.clientHeight || 74;
+      if (width < 8 || height < 8) return;
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+      }
+      var ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#0B1120';
+      ctx.fillRect(0, 0, width, height);
+      var frame = ENGINE.computeFrame(scene, effect, ENGINE.DEFAULT_PARAMS, this._palette, t);
+      var pad = 9;
+      var scale = Math.min((width - 2 * pad) / scene.room.width, (height - 2 * pad) / scene.room.height);
+      var ox = (width - scene.room.width * scale) / 2;
+      var oy = (height - scene.room.height * scale) / 2;
+      var glowR = Math.max(9, 15 * scale / 40 + 8);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      frame.forEach(function (entry) {
+        var light = scene.lights.find(function (item) { return item.entity_id === entry.entity_id; });
+        if (!light) return;
+        var cx = ox + light.x * scale;
+        var cy = oy + light.y * scale;
+        var b = entry.brightness_pct / 100;
+        var grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+        grad.addColorStop(0, 'rgba(' + entry.rgb.join(',') + ',' + (0.25 + 0.65 * b).toFixed(3) + ')');
+        grad.addColorStop(0.4, 'rgba(' + entry.rgb.join(',') + ',' + (0.10 + 0.30 * b).toFixed(3) + ')');
+        grad.addColorStop(1, 'rgba(' + entry.rgb.join(',') + ',0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(' + entry.rgb.join(',') + ',' + (0.35 + 0.65 * b).toFixed(3) + ')';
+        ctx.fill();
+      });
+      ctx.restore();
+    }
 
     _panelLayout(host) {
       var self = this;
@@ -1052,16 +1347,20 @@
     _panelEffects(host) {
       var self = this;
       var grid = el('div', { class: 'grid-effects' });
+      this._thumbCanvases = [];
       ENGINE.EFFECTS.forEach(function (effect) {
+        var canvas = el('canvas', { class: 'fx-thumb' });
+        self._thumbCanvases.push({ canvas: canvas, effect: effect });
         grid.appendChild(el('button', {
           class: 'effect' + (self._effect === effect ? ' active' : ''),
+          title: ENGINE.EFFECT_EQUATIONS[effect],
           onclick: function () { self._effect = effect; self._renderPanel(); self._renderHead(); }
         }, [
-          el('b', { text: ENGINE.EFFECT_LABELS[effect] }),
-          el('em', { class: 'mono', text: ENGINE.EFFECT_EQUATIONS[effect] })
+          canvas,
+          el('b', { text: ENGINE.EFFECT_LABELS[effect] })
         ]));
       });
-      host.appendChild(el('div', { class: 'panel' }, [el('h4', { text: 'Effect mode (10)' }), grid]));
+      host.appendChild(el('div', { class: 'panel' }, [el('h4', { text: 'Effect mode (' + ENGINE.EFFECTS.length + ')' }), grid]));
 
       var paramsPanel = el('div', { class: 'panel' }, el('h4', { text: 'Parameters' }));
       var keys = (ENGINE.EFFECT_PARAMS[this._effect] || []).concat(['brightness_min', 'brightness_max', 'amplitude']);
@@ -1077,6 +1376,7 @@
         el('span', { class: 'kv mono', text: 'cycle ' + fmt(ENGINE.cyclePeriod(self._params), 2) + ' s' })
       ]));
       host.appendChild(paramsPanel);
+      this._startThumbLoop();
     }
 
     _slider(key) {
@@ -1088,6 +1388,7 @@
         self._params[key] = parseFloat(input.value);
         value.textContent = fmt(self._params[key], spec.decimals) + (spec.unit ? ' ' + spec.unit : '');
         self._updateSelectedInfo();
+        self._schedulePersist();
       });
       return el('div', { class: 'range' }, [
         el('span', { class: 'name', text: spec.label }),
@@ -1178,71 +1479,91 @@
 
     _panelDeploy(host) {
       var self = this;
-      var panel = el('div', { class: 'panel' }, el('h4', { text: 'Live generator' }));
-      var nameInput = el('input', { type: 'text', value: this._scene.name || 'Ceiling', style: 'width:100%' });
-      nameInput.addEventListener('input', function () { self._scene.name = nameInput.value; });
-      panel.appendChild(el('div', { class: 'row' }, el('div', { class: 'field', style: 'flex:1 1 220px' }, [
-        el('label', { text: 'Scene name' }), nameInput
-      ])));
-      panel.appendChild(el('div', { class: 'row' }, [
-        this._numberField('Update interval (s)', this._updateInterval, 0.1, function (v) {
-          self._updateInterval = Math.max(0.2, v); self._updateDeployInfo();
-        }),
-        this._numberField('Transition (s)', this._transition, 0.1, function (v) {
-          self._transition = Math.max(0, v); self._updateDeployInfo();
+      var panel = el('div', { class: 'panel' }, el('div', { class: 'panel-head' }, [
+        el('h4', { text: 'Live generator' }),
+        el('span', { class: 'spacer' }),
+        el('button', {
+          class: 'icon' + (this._deployMenu ? ' primary' : ''), text: '\u2630',
+          title: 'Settings: timing, script export, YAML, installation',
+          onclick: function () { self._deployMenu = !self._deployMenu; self._renderPanel(); }
         })
       ]));
-      this._refs.deployInfo = el('div', { class: 'hint mono' });
-      panel.appendChild(this._refs.deployInfo);
+      var nameInput = el('input', { type: 'text', value: this._scene.name || 'Ceiling', style: 'width:100%' });
+      nameInput.addEventListener('input', function () {
+        self._scene.name = nameInput.value;
+        self._schedulePersist();
+      });
+      panel.appendChild(el('div', { class: 'row' }, el('div', { class: 'field', style: 'flex:1 1 220px' }, [
+        el('label', { text: 'Room name' }), nameInput
+      ])));
       panel.appendChild(el('div', { class: 'row', style: 'margin-top:8px' }, [
         el('button', { class: 'primary', text: 'Start Generator', onclick: function () { self._startGenerator(); } }),
         el('button', { text: 'Stop', onclick: function () { self._stopGenerator(); } }),
-        el('button', { text: 'Compile to HA Script', onclick: function () { self._saveAsScript(); } }),
-        el('button', { text: 'Save scene', onclick: function () { self._saveScene(); } }),
-        el('button', { text: 'Load scenes', onclick: function () { self._loadScenes(); } })
+        el('button', { text: 'Save room', onclick: function () { self._saveRoom(); } })
       ]));
-      this._refs.sceneList = el('select', { style: 'width:100%;margin-top:6px' }, el('option', { value: '', text: 'No saved scene selected' }));
-      this._refs.sceneList.addEventListener('change', function () {
-        var key = self._refs.sceneList.value;
-        if (key && self._savedScenes && self._savedScenes[key]) self._applySaved(self._savedScenes[key]);
-      });
-      panel.appendChild(this._refs.sceneList);
-      host.appendChild(panel);
-
-      var exportPanel = el('div', { class: 'panel' }, el('h4', { text: 'Exported YAML' }));
-      this._refs.yamlOut = el('pre', { text: this._yaml || '# Start the generator, compile a script, or copy the live service call below.' });
-      exportPanel.appendChild(this._refs.yamlOut);
-      exportPanel.appendChild(el('div', { class: 'row', style: 'margin-top:8px' }, [
-        el('button', {
-          text: 'Copy',
-          onclick: function () {
-            var text = self._refs.yamlOut.textContent || '';
-            if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () {
-              self._setStatus('Copied to clipboard.');
-            }, function () { self._setStatus('Copy failed - select the text manually.'); });
-            else self._setStatus('Clipboard unavailable in this context.');
-          }
-        }),
-        el('button', {
-          text: 'Show live service call',
-          onclick: function () { self._yaml = self._serviceCallYaml(); self._renderPanel(); }
-        }),
-        el('button', {
-          text: 'Show card config',
-          onclick: function () { self._yaml = self._cardYaml(); self._renderPanel(); }
-        })
-      ]));
-      exportPanel.appendChild(el('div', {
+      panel.appendChild(el('div', {
         class: 'hint',
-        text: 'Compile to HA Script calls ceiling_scene_generator.save_as_script and shows the generated scripts.yaml entry - paste it into scripts.yaml or import it under Settings → Automations & scenes → Scripts.'
+        text: 'Only Start Generator (or a service call) starts a run - nothing starts by itself, not even on a restart.'
       }));
-      host.appendChild(exportPanel);
 
-      var helpPanel = el('div', { class: 'panel' }, el('h4', { text: 'Install the card' }));
-      helpPanel.appendChild(el('div', { html: '<div class="hint">The card resource is served by the integration:<br><span class="mono">' +
-        '/ceiling_scene_generator/ceiling-scene-card.js</span><br>Add it under <b>Settings → Dashboards → Resources</b> (JavaScript module) if it is not registered automatically, then add a manual card <span class="mono">type: custom:ceiling-scene-card</span>.</div>' }));
-      host.appendChild(helpPanel);
+      if (this._deployMenu) {
+        var menu = el('div', { class: 'deploy-menu' });
+        menu.appendChild(el('h4', { text: 'Settings' }));
+        menu.appendChild(el('div', { class: 'row' }, [
+          this._numberField('Update interval (s)', this._updateInterval, 0.1, function (v) {
+            self._updateInterval = Math.max(0.2, v);
+            self._updateDeployInfo();
+            self._schedulePersist();
+          }),
+          this._numberField('Transition (s)', this._transition, 0.1, function (v) {
+            self._transition = Math.max(0, v);
+            self._updateDeployInfo();
+            self._schedulePersist();
+          })
+        ]));
+        this._refs.deployInfo = el('div', { class: 'hint mono' });
+        menu.appendChild(this._refs.deployInfo);
+        menu.appendChild(el('div', { class: 'row', style: 'margin-top:8px' }, [
+          el('button', { text: 'Compile to HA Script', onclick: function () { self._saveAsScript(); } })
+        ]));
 
+        var exportBlock = el('div', { class: 'deploy-section' }, el('h4', { text: 'Exported YAML' }));
+        this._refs.yamlOut = el('pre', {
+          text: this._yaml || '# Press a button below for the live service call or the card config, or compile a script.'
+        });
+        exportBlock.appendChild(this._refs.yamlOut);
+        exportBlock.appendChild(el('div', { class: 'row', style: 'margin-top:8px' }, [
+          el('button', {
+            text: 'Copy',
+            onclick: function () {
+              var text = self._refs.yamlOut.textContent || '';
+              if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () {
+                self._setStatus('Copied to clipboard.');
+              }, function () { self._setStatus('Copy failed - select the text manually.'); });
+              else self._setStatus('Clipboard unavailable in this context.');
+            }
+          }),
+          el('button', {
+            text: 'Show live service call',
+            onclick: function () { self._yaml = self._serviceCallYaml(); self._renderPanel(); }
+          }),
+          el('button', {
+            text: 'Show card config',
+            onclick: function () { self._yaml = self._cardYaml(); self._renderPanel(); }
+          })
+        ]));
+        exportBlock.appendChild(el('div', {
+          class: 'hint',
+          text: 'Compile to HA Script calls ceiling_scene_generator.save_as_script and shows the generated scripts.yaml entry - paste it into scripts.yaml or import it under Settings → Automations & scenes → Scripts.'
+        }));
+        menu.appendChild(exportBlock);
+
+        var helpPanel = el('div', { class: 'deploy-section' }, el('h4', { text: 'Install the card' }));
+        helpPanel.appendChild(el('div', { html: '<div class="hint">The card resource is served by the integration:<br><span class="mono">/ceiling_scene_generator/ceiling-scene-card.js</span><br>Add it under <b>Settings → Dashboards → Resources</b> (JavaScript module) if it is not registered automatically, then add a manual card <span class="mono">type: custom:ceiling-scene-card</span>.</div>' }));
+        menu.appendChild(helpPanel);
+        panel.appendChild(menu);
+      }
+      host.appendChild(panel);
       this._updateDeployInfo();
     }
 
@@ -1263,19 +1584,6 @@
       } catch (err) {
         return 0;
       }
-    }
-
-    _applySaved(record) {
-      if (!record) return;
-      if (record.scene && record.scene.lights) this._scene = JSON.parse(JSON.stringify(record.scene));
-      if (record.effect && ENGINE.EFFECTS.indexOf(record.effect) >= 0) this._effect = record.effect;
-      if (record.params) this._params = ENGINE.resolveParams(record.params);
-      if (record.palette) this._palette = ENGINE.normalizePalette(record.palette).map(ENGINE.colorHex);
-      if (this._scene.grid) this._gridForm = Object.assign(this._gridForm, this._scene.grid);
-      this._selected = null;
-      this._setStatus('Loaded saved scene "' + (record.name || this._scene.name) + '".');
-      this._renderPanel();
-      this._renderHead();
     }
 
     /* ------------------------------------------------------------- services */
@@ -1375,7 +1683,7 @@
       this._renderPanel();
     }
 
-    async _saveScene() {
+    async _saveRoom() {
       try {
         var response = await this._callService('save_scene', {
           name: this._scene.name || 'Ceiling',
@@ -1386,32 +1694,9 @@
           update_interval: Number(this._updateInterval),
           transition: Number(this._transition)
         }, true);
-        this._setStatus('Scene saved' + (response && response.name ? ' as "' + response.name + '".' : '.'));
+        this._setStatus('Room saved' + (response && response.name ? ' as "' + response.name + '".' : '.'));
       } catch (err) {
         this._setStatus('Save failed: ' + (err && err.message ? err.message : String(err)));
-      }
-    }
-
-    async _loadScenes() {
-      try {
-        var response = await this._callService('list_scenes', {}, true);
-        this._savedScenes = (response && response.scenes) || (response || {});
-        var select = this._refs.sceneList;
-        if (select) {
-          select.innerHTML = '';
-          var names = Object.keys(this._savedScenes);
-          if (!names.length) {
-            select.appendChild(el('option', { value: '', text: 'No saved scenes' }));
-          } else {
-            select.appendChild(el('option', { value: '', text: 'Select a saved scene…' }));
-            names.forEach(function (key) {
-              select.appendChild(el('option', { value: key, text: key }));
-            });
-          }
-        }
-        this._setStatus(names.length + ' saved scene(s).');
-      } catch (err) {
-        this._setStatus('Could not list scenes: ' + (err && err.message ? err.message : String(err)));
       }
     }
 
@@ -1448,7 +1733,7 @@
         'palette: [' + this._palette.join(', ') + ']',
         'update_interval: ' + fmt(this._updateInterval, 2),
         'transition: ' + fmt(this._transition, 2),
-        '# scene: paste the layout exported below (or use Save scene + start by name)',
+        '# scene: paste the layout exported below (or use Save room + start by name)',
         'scene:',
         '  name: ' + JSON.stringify(this._scene.name || 'Ceiling'),
         '  room: {width: ' + this._scene.room.width + ', height: ' + this._scene.room.height + ', padding: ' + this._scene.room.padding + '}',
@@ -1494,12 +1779,13 @@
       }, null, 2);
     }
 
-    applyScene(record) { this._applySaved(record); }
+    applyScene(record) { this._applyRecord(record); }
 
     _emitChange() {
       try {
         this.dispatchEvent(new CustomEvent('ceiling-scene-change', { bubbles: true, composed: true }));
       } catch (err) { /* non browser context */ }
+      this._schedulePersist();
     }
 
     /* --------------------------------------------------------------- status */
@@ -1801,6 +2087,7 @@
       if (this._drag) {
         try { this._refs.canvas.releasePointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
       }
+      if (this._drag) this._schedulePersist();
       this._drag = null;
     }
   }

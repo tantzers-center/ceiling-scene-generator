@@ -174,3 +174,16 @@ LIST_SCENES_SCHEMA = vol.Schema(
     {},
     extra=vol.PREVENT_EXTRA,
 )
+
+SAVE_WORKSPACE_SCHEMA = vol.Schema(
+    {
+        vol.Required("name"): cv.string,
+        vol.Optional("scene"): SCENE_SCHEMA,
+        vol.Optional("effect"): vol.In(EFFECTS),
+        vol.Optional("params"): PARAMS_SCHEMA,
+        vol.Optional("palette"): cv_palette,
+        vol.Optional("update_interval"): vol.All(vol.Coerce(float), vol.Range(min=0.2, max=60)),
+        vol.Optional("transition"): vol.All(vol.Coerce(float), vol.Range(min=0, max=60)),
+    },
+    extra=vol.PREVENT_EXTRA,
+)

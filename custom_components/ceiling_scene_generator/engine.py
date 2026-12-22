@@ -42,7 +42,7 @@ from typing import Any, Iterable, Mapping, Sequence
 # Constants
 # --------------------------------------------------------------------------- #
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 
 TAU = math.pi * 2.0
 
@@ -95,6 +95,18 @@ PALETTES: dict[str, dict[str, Any]] = {
     "aurora": {"name": "Aurora", "colors": ["#00C2A8", "#3BD4AE", "#7B61FF", "#1B1464", "#00E5FF"]},
     "ember": {"name": "Ember", "colors": ["#1A0000", "#5C1010", "#C1292E", "#FF7A18", "#FFD166"]},
     "ice": {"name": "Ice", "colors": ["#061B33", "#0E4C92", "#3FA9F5", "#A8E6FF", "#FFFFFF"]},
+    "midnight": {"name": "Midnight", "colors": ["#0B1026", "#1B2A6B", "#3B4CCA", "#7B8CDE", "#E8ECFF"]},
+    "neon": {"name": "Neon Dream", "colors": ["#FF00A8", "#FF5E00", "#FFE600", "#00FF9F", "#00B8FF", "#7A00FF"]},
+    "goldenhour": {"name": "Golden Hour", "colors": ["#2B0F00", "#7A3B00", "#E08A00", "#FFC857", "#FFF1B5"]},
+    "sakura": {"name": "Sakura", "colors": ["#3A0A1E", "#A8365F", "#F06A94", "#FFB3C7", "#FFE3EC"]},
+    "tropical": {"name": "Tropical", "colors": ["#004B49", "#00A896", "#02C39A", "#F0F3BD", "#FF9F1C"]},
+    "volcano": {"name": "Volcano", "colors": ["#0D0000", "#3E0000", "#8C1C13", "#E63946", "#FF9F1C"]},
+    "arctic": {"name": "Arctic", "colors": ["#001F3F", "#0074D9", "#7FDBFF", "#B3E5FC", "#FFFFFF"]},
+    "lavender": {"name": "Lavender Haze", "colors": ["#2E1A47", "#6A4C93", "#9D7BD8", "#C8B6FF", "#F1E9FF"]},
+    "mono": {"name": "Monochrome", "colors": ["#0A0A0A", "#2B2B2B", "#6B6B6B", "#BDBDBD", "#FFFFFF"]},
+    "mint": {"name": "Mint Fresh", "colors": ["#00332B", "#006D5B", "#2EC4B6", "#9FF7C9", "#E8FFF5"]},
+    "cottoncandy": {"name": "Cotton Candy", "colors": ["#FF9AA2", "#FFB7B2", "#FFDAC1", "#E2F0CB", "#B5EAD7", "#C7CEEA"]},
+    "desert": {"name": "Desert Dusk", "colors": ["#2B1B12", "#7C4A2D", "#C68B59", "#E8B87D", "#F7E3C0"]},
 }
 
 DEFAULT_PALETTE = "sunset"

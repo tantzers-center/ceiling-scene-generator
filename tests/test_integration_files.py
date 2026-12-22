@@ -29,6 +29,7 @@ SERVICE_SCHEMAS = {
     "save_scene": "SAVE_SCENE_SCHEMA",
     "delete_scene": "DELETE_SCENE_SCHEMA",
     "list_scenes": "LIST_SCENES_SCHEMA",
+    "save_workspace": "SAVE_WORKSPACE_SCHEMA",
 }
 
 
@@ -78,9 +79,18 @@ class TranslationTest(unittest.TestCase):
         keys = set(re.findall(r'CONF_[A-Z_]+', text))
         translated = json.loads((PACKAGE_DIR / "translations" / "en.json").read_text(encoding="utf-8"))
         data = translated["config"]["step"]["user"]["data"]
-        for constant in ("CONF_UPDATE_INTERVAL", "CONF_TRANSITION", "CONF_AUTO_RESUME"):
+        for constant in (
+            "CONF_UPDATE_INTERVAL",
+            "CONF_TRANSITION",
+            "CONF_STOP_WHEN_UNAVAILABLE",
+            "CONF_SWITCH_STARTS",
+        ):
             self.assertIn(constant, keys)
-            self.assertTrue(any(constant.endswith(name.upper()) for name in data), constant)
+            stem = constant[len("CONF_"):]
+            self.assertTrue(
+                any(name.upper().startswith(stem) or stem.startswith(name.upper()) for name in data),
+                constant,
+            )
 
     def test_service_descriptions_cover_every_service(self) -> None:
         services = parse_text(SERVICES_YAML.read_text(encoding="utf-8"))

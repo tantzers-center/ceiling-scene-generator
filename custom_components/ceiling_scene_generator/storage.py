@@ -13,8 +13,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import (
+    SAVED_ACTIVE_ROOM,
     SAVED_LAST_RUN,
     SAVED_SCENES,
+    SAVED_WORKSPACE,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
@@ -33,6 +35,8 @@ class SceneStore:
         )
         self._scenes: dict[str, dict[str, Any]] = {}
         self._last_run: dict[str, Any] | None = None
+        self._active_room: str | None = None
+        self._workspace: dict[str, Any] | None = None
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
@@ -40,9 +44,18 @@ class SceneStore:
         self._scenes = {str(key): dict(value) for key, value in scenes.items() if isinstance(value, Mapping)}
         last_run = data.get(SAVED_LAST_RUN)
         self._last_run = dict(last_run) if isinstance(last_run, Mapping) else None
+        active_room = data.get(SAVED_ACTIVE_ROOM)
+        self._active_room = str(active_room) if isinstance(active_room, str) and active_room.strip() else None
+        workspace = data.get(SAVED_WORKSPACE)
+        self._workspace = dict(workspace) if isinstance(workspace, Mapping) else None
 
     def _snapshot(self) -> dict[str, Any]:
-        return {SAVED_SCENES: self._scenes, SAVED_LAST_RUN: self._last_run}
+        return {
+            SAVED_SCENES: self._scenes,
+            SAVED_LAST_RUN: self._last_run,
+            SAVED_ACTIVE_ROOM: self._active_room,
+            SAVED_WORKSPACE: self._workspace,
+        }
 
     async def _async_write(self) -> None:
         await self._store.async_save(self._snapshot())
@@ -81,8 +94,31 @@ class SceneStore:
                     break
         if removed is None:
             return False
+        if self._active_room and self._active_room.strip().lower() == key.lower():
+            self._active_room = None
         await self._async_write()
         return True
+
+    # -------------------------------------------------------------- workspace
+
+    @property
+    def active_room(self) -> str | None:
+        return self._active_room
+
+    @property
+    def workspace(self) -> dict[str, Any] | None:
+        return dict(self._workspace) if self._workspace else None
+
+    async def async_set_workspace(self, name: str, record: Mapping[str, Any]) -> None:
+        """Remember what the card was showing (active room + effect/palette/timing).
+
+        This is what makes the card reopen on the user's own room instead of the
+        built-in default, without having to load anything by hand.
+        """
+        cleaned = str(name or "").strip()
+        self._active_room = cleaned or None
+        self._workspace = dict(record)
+        await self._async_write()
 
     # -------------------------------------------------------------- last run
 

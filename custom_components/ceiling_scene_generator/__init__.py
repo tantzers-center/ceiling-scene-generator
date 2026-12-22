@@ -19,12 +19,10 @@ from homeassistant.exceptions import HomeAssistantError
 from .const import (
     CARD_FILENAME,
     CARD_URL,
-    CONF_AUTO_RESUME,
     CONF_STOP_WHEN_UNAVAILABLE,
     CONF_SWITCH_STARTS,
     CONF_TRANSITION,
     CONF_UPDATE_INTERVAL,
-    DEFAULT_AUTO_RESUME,
     DEFAULT_PALETTE,
     DEFAULT_STOP_WHEN_UNAVAILABLE,
     DEFAULT_SWITCH_STARTS,
@@ -37,6 +35,7 @@ from .const import (
     SERVICE_LIST_SCENES,
     SERVICE_SAVE_AS_SCRIPT,
     SERVICE_SAVE_SCENE,
+    SERVICE_SAVE_WORKSPACE,
     SERVICE_START,
     SERVICE_STOP,
     WWW_DIRNAME,
@@ -48,6 +47,7 @@ from .schemas import (
     LIST_SCENES_SCHEMA,
     SAVE_AS_SCRIPT_SCHEMA,
     SAVE_SCENE_SCHEMA,
+    SAVE_WORKSPACE_SCHEMA,
     START_SCHEMA,
     STOP_SCHEMA,
 )
@@ -92,12 +92,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_handle_stop_event(hass))
     )
 
-    if entry.options.get(CONF_AUTO_RESUME, False):
-        try:
-            if await runner.async_resume_last(store):
-                _LOGGER.info("Ceiling Scene Generator auto-resumed the last scene")
-        except Exception as err:  # never block startup on a bad stored scene
-            _LOGGER.warning("Could not auto-resume the last ceiling scene: %s", err)
+    # Nothing starts a run on its own - not at startup, not on reload. Starting is
+    # always an explicit act: the card's Start Generator button or
+    # ceiling_scene_generator.start. (There used to be an `auto_resume` option that
+    # resumed the last scene here; it was removed because it did exactly what
+    # people did not want: the ceiling animating after a Home Assistant restart.)
 
     return True
 
@@ -352,12 +351,46 @@ def _async_register_services(hass: HomeAssistant) -> None:
         data = _data(hass)
         if data is None:
             raise HomeAssistantError("Ceiling Scene Generator is not configured yet")
-        scenes = data["store"].scenes
+        store = data["store"]
+        rooms = store.scenes
         return {
-            "scenes": scenes,
-            "count": len(scenes),
+            "scenes": rooms,
+            "rooms": rooms,
+            "count": len(rooms),
+            "active_room": store.active_room,
+            "workspace": store.workspace,
             "running": data["runner"].snapshot(),
             "effects": list(EFFECTS),
+        }
+
+    async def handle_save_workspace(call: ServiceCall) -> dict[str, Any]:
+        """Remember what the card is showing, so it reopens on the user's own room.
+
+        The card calls this (debounced) whenever something is edited. If the name is
+        an existing saved room, that room is updated too - so a room sticks without
+        pressing "Save room" every time.
+        """
+        data = _data(hass)
+        if data is None:
+            raise HomeAssistantError("Ceiling Scene Generator is not configured yet")
+        store = data["store"]
+        payload = dict(call.data)
+        name = str(payload["name"]).strip() or "Ceiling"
+        saved = store.get(name)
+        previous = store.workspace or {}
+        record: dict[str, Any] = {**previous, **{key: value for key, value in payload.items() if key != "name"}}
+        if saved and not payload.get("scene"):
+            record["scene"] = saved.get("scene")
+        record["name"] = name
+        await store.async_set_workspace(name, record)
+        if saved:
+            await store.async_save_scene(name, record)
+        _notify_switch(hass)
+        return {
+            "saved": True,
+            "name": name,
+            "active_room": store.active_room,
+            "updated_room": bool(saved),
         }
 
     hass.services.async_register(
@@ -384,6 +417,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_LIST_SCENES, handle_list_scenes, schema=LIST_SCENES_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
+    hass.services.async_register(
+        DOMAIN, SERVICE_SAVE_WORKSPACE, handle_save_workspace, schema=SAVE_WORKSPACE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
 
 
 def _async_remove_services(hass: HomeAssistant) -> None:
@@ -394,6 +431,7 @@ def _async_remove_services(hass: HomeAssistant) -> None:
         SERVICE_SAVE_SCENE,
         SERVICE_DELETE_SCENE,
         SERVICE_LIST_SCENES,
+        SERVICE_SAVE_WORKSPACE,
     ):
         if hass.services.has_service(DOMAIN, service):
             hass.services.async_remove(DOMAIN, service)
@@ -408,7 +446,6 @@ def _default_options() -> dict[str, Any]:
     return {
         CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL,
         CONF_TRANSITION: DEFAULT_TRANSITION,
-        CONF_AUTO_RESUME: DEFAULT_AUTO_RESUME,
         CONF_STOP_WHEN_UNAVAILABLE: DEFAULT_STOP_WHEN_UNAVAILABLE,
         CONF_SWITCH_STARTS: DEFAULT_SWITCH_STARTS,
     }

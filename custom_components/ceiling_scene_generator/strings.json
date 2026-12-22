@@ -7,7 +7,6 @@
         "data": {
           "update_interval": "Update interval (seconds)",
           "transition": "Light transition (seconds)",
-          "auto_resume": "Resume the last scene after a Home Assistant restart",
           "stop_when_unavailable": "End the run when every light is unavailable (mains switch off)",
           "switch_starts_generator": "Let the switch entity start the generator"
         }
@@ -24,7 +23,6 @@
         "data": {
           "update_interval": "Update interval (seconds)",
           "transition": "Light transition (seconds)",
-          "auto_resume": "Resume the last scene after a Home Assistant restart",
           "stop_when_unavailable": "End the run when every light is unavailable (mains switch off)",
           "switch_starts_generator": "Let the switch entity start the generator"
         }
@@ -45,16 +43,20 @@
       "description": "Compile a scene into a standalone scripts.yaml entry."
     },
     "save_scene": {
-      "name": "Save scene",
+      "name": "Save room",
       "description": "Store a scene layout, effect, parameters and palette."
     },
     "delete_scene": {
-      "name": "Delete scene",
+      "name": "Delete room",
       "description": "Remove a stored scene."
     },
     "list_scenes": {
-      "name": "List scenes",
+      "name": "List rooms",
       "description": "Return all stored scenes and the runner status."
+    },
+    "save_workspace": {
+      "name": "Save workspace",
+      "description": "Remember the active room and the current effect, palette and timing for the card."
     }
   }
 }

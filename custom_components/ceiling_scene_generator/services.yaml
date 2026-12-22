@@ -8,14 +8,14 @@ start:
     stored with ceiling_scene_generator.save_scene.
   fields:
     name:
-      name: Scene name
-      description: Friendly name of the scene (also used to look up a saved scene).
+      name: Room name
+      description: Friendly name of the room (also used to look up a saved room).
       required: false
       example: Living Room
       selector:
         text:
     scene:
-      name: Scene
+      name: Room layout
       description: >-
         Room boundaries, grid definition and fixtures. Each light needs an
         entity_id plus x/y coordinates in metres (row/col drive the checkerboard
@@ -59,7 +59,7 @@ start:
         object:
     palette:
       name: Palette
-      description: Palette preset name (sunset, ocean, cyberpunk, rainbow, forest, aurora, ember, ice) or a list of #RRGGBB stops.
+      description: Palette preset name (sunset, ocean, cyberpunk, rainbow, forest, aurora, ember, ice, midnight, neon, goldenhour, sakura, tropical, volcano, arctic, lavender, mono, mint, cottoncandy, desert) or a list of #RRGGBB stops.
       required: false
       example: sunset
       selector:
@@ -118,8 +118,8 @@ start:
       selector:
         boolean:
     save:
-      name: Save scene
-      description: Store this configuration as a reusable scene.
+      name: Save room
+      description: Store this configuration as a reusable room.
       required: false
       default: false
       selector:
@@ -151,14 +151,14 @@ save_as_script:
     (optionally written to <config>/ceiling_scenes/) and return the YAML.
   fields:
     name:
-      name: Scene name
-      description: Name of a saved scene to compile.
+      name: Room name
+      description: Name of a saved room to compile.
       required: false
       selector:
         text:
     scene:
-      name: Scene
-      description: Inline scene layout to compile.
+      name: Room layout
+      description: Inline room layout to compile.
       required: false
       selector:
         object:
@@ -235,17 +235,17 @@ save_as_script:
         text:
 
 save_scene:
-  name: Save scene
+  name: Save room
   description: Persist the room/lights layout plus effect, parameters and palette in Home Assistant Storage.
   fields:
     name:
-      name: Scene name
+      name: Room name
       required: true
       example: Living Room
       selector:
         text:
     scene:
-      name: Scene
+      name: Room layout
       required: false
       selector:
         object:
@@ -297,15 +297,79 @@ save_scene:
           unit_of_measurement: s
 
 delete_scene:
-  name: Delete scene
-  description: Remove a stored scene.
+  name: Delete room
+  description: Remove a stored room.
   fields:
     name:
-      name: Scene name
+      name: Room name
       required: true
       selector:
         text:
 
 list_scenes:
-  name: List scenes
-  description: Return every stored scene together with the current runner status (response only).
+  name: List rooms
+  description: Return every stored room (under both rooms and the legacy scenes key), the active room, the last workspace and the runner status (response only).
+
+save_workspace:
+  name: Save workspace
+  description: >-
+    Remember what the card is showing (active room plus the current effect, parameters, palette and
+    timing) so the card reopens there instead of on the built-in default. If the name is an existing
+    saved room, that room is updated as well.
+  fields:
+    name:
+      name: Room name
+      required: true
+      selector:
+        text:
+    scene:
+      name: Room layout
+      required: false
+      selector:
+        object:
+    effect:
+      name: Effect
+      required: false
+      selector:
+        select:
+          options:
+            - linear_wave
+            - radial_pulse
+            - checkerboard_breathe
+            - diagonal_runs
+            - perimeter_chase
+            - bouncing_jumps
+            - galaxy_stars
+            - spiral_vortex
+            - crossfire_waves
+            - center_burst
+    params:
+      name: Parameters
+      required: false
+      selector:
+        object:
+    palette:
+      name: Palette
+      required: false
+      selector:
+        text:
+    update_interval:
+      name: Update interval
+      required: false
+      selector:
+        number:
+          min: 0.2
+          max: 60
+          step: 0.1
+          mode: box
+          unit_of_measurement: s
+    transition:
+      name: Transition
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 0.1
+          mode: box
+          unit_of_measurement: s

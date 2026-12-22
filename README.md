@@ -12,7 +12,7 @@ It ships three things:
 | Piece | What it is |
 | --- | --- |
 | `custom_components/ceiling_scene_generator/` | The integration: async task runner, six services, HA Storage persistence, a compiled-script exporter and a switch entity. |
-| `www/ceiling-scene-card.js` | A dependency-free Lovelace card: photorealistic ceiling canvas, drag-and-drop fixture editor, 10 effect presets, palette builder, live generator control. |
+| `www/ceiling-scene-card.js` | A dependency-free Lovelace card: room pills with auto-persistence, photorealistic ceiling canvas, drag-and-drop fixture editor, 10 effects with animated preview tiles, 20 curated palettes plus a palette builder, live generator control. |
 | `studio/ceiling-scene-studio.html` | A standalone browser studio for designing a scene without Home Assistant (same engine, exports the YAML/JSON to paste back). |
 | `dist/ceiling-scene-card.js` | The same card bundle, published at the repo root for card-only installs (generated — `python tools/build_dist.py`). |
 
@@ -102,16 +102,34 @@ Card options:
 
 ## Using it
 
-1. Open the card, **Room & Lights** tab: set room width/height, wall padding, rows/cols, and choose
-   **Grid** or **Brick** (staggered alternate rows). Hit **Generate grid**, then drag fixtures into
-   place (snap-to-grid is on by default; hold <kbd>Shift</kbd> for free positioning) or type an
-   entity id per fixture. **Renumber** re-assigns `light.<prefix>_1…N` in row-major order.
-2. **Effects** tab: pick one of the ten effects and tune its parameters.
-3. **Palette** tab: pick one of the eight curated palettes or build your own from 2–20+ stops
+The card opens on the **Palette** tab and its tabs run **Palette → Effect → Room & Lights → Deploy**.
+
+1. **Palette** tab: pick one of the twenty curated palettes or build your own from 2–20+ stops
    (reorder, edit, delete, reverse). Interpolation is cyclic and happens in linear light.
-4. **Deploy** tab: set the scene name, update interval and transition, then **Start Generator** for
-   the live, rate-limited version — or **Compile to HA Script** to get a static `scripts.yaml`
-   entry that keeps animating without the integration running.
+2. **Effect** tab: pick one of the ten effects from an animated preview tile for each (the preview
+   uses the same engine as the lights; the equation is in the tile's tooltip) and tune its
+   parameters.
+3. **Room & Lights** tab: set room width/height, wall padding, rows/cols, and choose **Grid** or
+   **Brick** (staggered alternate rows). Hit **Generate grid**, then drag fixtures into place
+   (snap-to-grid is on by default; hold <kbd>Shift</kbd> for free positioning) or type an entity
+   id per fixture. **Renumber** re-assigns `light.<prefix>_1…N` in row-major order.
+4. **Deploy** tab: set the room name, then **Start Generator** for the live, rate-limited version,
+   or **Save room**. The **☰** button in that panel hides the settings: update interval,
+   transition, **Compile to HA Script** (a static `scripts.yaml` entry that keeps animating
+   without the integration running), the YAML export and the card installation notes.
+
+### Rooms
+
+A **room** is a ceiling: its dimensions, fixtures, effect, palette and timing. The card keeps
+**pill buttons** for your rooms in a row under the header — click one to switch to it, or
+**+ Room** to save the current layout as a new one. **Delete room** (Room & Lights tab) removes the
+active room.
+
+Everything you edit is persisted automatically (debounced `save_workspace`): the active room, the
+room's layout and the effect/palette/timing you were last using. Reopen the dashboard or restart
+Home Assistant and the card comes back on **your** room and settings, not on the built-in default,
+with nothing to load by hand. Editing a saved room updates that room too, so it sticks without
+pressing anything.
 
 ### Entities
 
@@ -121,18 +139,24 @@ The integration creates one entity, on the **Ceiling Scene Generator** device: t
 is never rewritten, and the card finds the switch by its `ceiling_scene_generator` attribute rather
 than by id, so a rename is harmless).
 
-It is on while the generator is running, and **turning it on replays the last run configuration** (the
-same thing the `auto_resume` option does at start-up). Attributes show the active effect, scene name,
-light count, update interval, frames sent, service calls, the last error if any, and the list of saved
-scenes. These attributes are what the card's status chip reads.
+It is on while the generator is running. It does **not** start a run unless you enable
+`switch_starts_generator` (off by default). Attributes show the active effect, room name, light
+count, update interval, frames sent, service calls, the last error if any (and `stop_reason` when a
+run ended by itself), plus `rooms` / `scenes`, `active_room` and `starts_generator`. These
+attributes are what the card's status chip reads.
 
-### Saving and recalling scenes
+### Saving and recalling a room
 
-`save_scene` stores whatever the call specifies — `scene`, `effect`, `params`, `palette`,
-`update_interval` and `transition` — under `name`, in
-`.storage/ceiling_scene_generator.store`. It returns a `stored` block echoing what was written, so a
-typo is visible in the response instead of silently stored as a default. Recall a scene by passing only
-its name:
+`save_scene` (the service name is kept for compatibility; the docs call the stored thing a **room**)
+stores whatever the call specifies — `scene`, `effect`, `params`, `palette`, `update_interval` and
+`transition` — under `name`, in `.storage/ceiling_scene_generator.store`. It returns a `stored`
+block echoing what was written, so a typo is visible in the response instead of silently stored as a
+default.
+
+`save_workspace` is what the card calls while you edit: it remembers the active room and the current
+effect/palette/timing (and updates the saved room of the same name). `list_scenes` returns the rooms
+under both `rooms` and the legacy `scenes` key, plus `active_room` and `workspace`. Recall a room by
+passing only its name:
 
 ```yaml
 action: ceiling_scene_generator.start
@@ -150,12 +174,15 @@ Anything you pass alongside `name` overrides the stored value for that run.
 | --- | --- | --- |
 | `update_interval` | 1.5 | Seconds between frames (see below). |
 | `transition` | 1.4 | Fade time sent with each frame; keep ≈ `update_interval`. |
-| `auto_resume` | **off** | Resume the last scene after a Home Assistant restart. |
 | `stop_when_unavailable` | **on** | End the run when every light in the scene is unavailable — that is what a wall switch cutting the mains looks like. Without it the runner keeps pushing frames into the void and the effect appears to "start by itself" the moment the bulbs are powered again. With it, a power cut ends the run cleanly (`stop_reason: lights_unavailable` shows on the switch). |
 | `switch_starts_generator` | **off** | Whether toggling the switch entity may start a run. Off means starting is always an explicit act — the card's **Start Generator** button or `ceiling_scene_generator.start` — so a dashboard tap, a voice command or a "turn everything on" scene can't set the ceiling moving. Turn it on if you *want* the toggle to replay the last scene. |
 
 The switch never starts a run on its own; it is a status handle (and a stop button) unless you enable
 `switch_starts_generator`. `switch.…turn_off` always stops.
+
+There is no auto-resume option (it was removed in 1.4.0): nothing starts a run when Home Assistant
+boots, when the integration reloads, or when a saved last run exists. Only **Start Generator** in the
+card or a `ceiling_scene_generator.start` call does.
 
 ---
 
@@ -166,9 +193,10 @@ The switch never starts a run on its own; it is a status handle (and a stop butt
 | `ceiling_scene_generator.start` | Start/restart the live generator (pass a `scene:` layout or the `name:` of a saved scene). |
 | `ceiling_scene_generator.stop` | Stop it, optionally restoring the lights' previous state. Returns the runner snapshot. |
 | `ceiling_scene_generator.save_as_script` | Compile one cycle into a `scripts.yaml` entry (returns the YAML, optionally writes `<config>/ceiling_scenes/<name>.yaml`). |
-| `ceiling_scene_generator.save_scene` | Persist a scene (layout + effect + params + palette + timing) in HA Storage; returns what was stored. |
-| `ceiling_scene_generator.delete_scene` | Remove a stored scene. |
-| `ceiling_scene_generator.list_scenes` | Return all stored scenes plus the runner status. |
+| `ceiling_scene_generator.save_scene` | Persist a room (layout + effect + params + palette + timing) in HA Storage; returns what was stored. |
+| `ceiling_scene_generator.delete_scene` | Remove a stored room. |
+| `ceiling_scene_generator.list_scenes` | Return all stored rooms (`rooms` and the legacy `scenes` key), `active_room`, `workspace` and the runner status. |
+| `ceiling_scene_generator.save_workspace` | Remember what the card is showing (active room + effect/palette/timing) so it reopens there; updates the room of the same name. |
 
 Example — start a saved scene at sunset each evening:
 

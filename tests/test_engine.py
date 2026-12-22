@@ -88,8 +88,8 @@ class EffectContractTest(unittest.TestCase):
 
 
 class PaletteTest(unittest.TestCase):
-    def test_presets_are_eight_and_well_formed(self) -> None:
-        self.assertEqual(len(engine.PALETTES), 8)
+    def test_presets_are_twenty_and_well_formed(self) -> None:
+        self.assertEqual(len(engine.PALETTES), 20)
         for key, entry in engine.PALETTES.items():
             self.assertTrue(entry["name"], key)
             self.assertGreaterEqual(len(entry["colors"]), 2, key)

@@ -23,7 +23,6 @@ from conftest import SCENE, SWITCH_ENTITY_ID, bundle, scene_entity_ids
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.ceiling_scene_generator.const import (
-    CONF_AUTO_RESUME,
     CONF_STOP_WHEN_UNAVAILABLE,
     CONF_SWITCH_STARTS,
     CONF_TRANSITION,
@@ -32,6 +31,7 @@ from custom_components.ceiling_scene_generator.const import (
     SERVICE_DELETE_SCENE,
     SERVICE_LIST_SCENES,
     SERVICE_SAVE_SCENE,
+    SERVICE_SAVE_WORKSPACE,
     SERVICE_START,
     SERVICE_STOP,
 )
@@ -43,6 +43,7 @@ ALL_SERVICES = (
     SERVICE_SAVE_SCENE,
     SERVICE_DELETE_SCENE,
     SERVICE_LIST_SCENES,
+    SERVICE_SAVE_WORKSPACE,
 )
 
 
@@ -69,7 +70,7 @@ async def start_scene(hass, **extra):
 # 1. The entry loads and everything it promises is registered
 # --------------------------------------------------------------------------- #
 
-async def test_entry_loads_and_registers_the_six_services(hass, csg_entry):
+async def test_entry_loads_and_registers_the_seven_services(hass, csg_entry):
     services = hass.services.async_services().get(DOMAIN, {})
     assert set(ALL_SERVICES) <= set(services), f"missing services: {sorted(set(ALL_SERVICES) - set(services))}"
 
@@ -86,6 +87,7 @@ async def test_switch_entity_id_comes_from_the_device_name(hass, csg_entry):
     assert state is not None, f"{SWITCH_ENTITY_ID} was not created"
     assert state.attributes.get("ceiling_scene_generator") is True
     assert state.attributes.get("starts_generator") is False, "starting must be an explicit act"
+    assert state.attributes.get("rooms") == sorted(state.attributes.get("rooms") or [])
     assert hass.states.get("switch.ceiling_scene_generator_ceiling_scene") is None, (
         "the pre-1.2.0 entity id (device name + entity name) must no longer be produced"
     )
@@ -316,9 +318,76 @@ async def test_a_call_overrides_the_configured_defaults(hass, csg_entry, light_e
 async def test_defaults_are_off_for_everything_that_starts_itself(hass):
     """A fresh entry must not auto-resume and must not let the switch start anything."""
     from custom_components.ceiling_scene_generator import _default_options
+    from custom_components.ceiling_scene_generator.const import CONF_AUTO_RESUME
 
     options = _default_options()
-    assert options[CONF_AUTO_RESUME] is False
+    assert CONF_AUTO_RESUME not in options, "auto-resume on startup was removed on purpose"
     assert options[CONF_SWITCH_STARTS] is False
     assert options[CONF_STOP_WHEN_UNAVAILABLE] is True
     assert options[CONF_UPDATE_INTERVAL] > 0 and options[CONF_TRANSITION] > 0
+
+
+# --------------------------------------------------------------------------- #
+# 7. A room sticks: the card reopens on the user's own room, not the default
+# --------------------------------------------------------------------------- #
+
+async def test_workspace_persists_the_active_room_and_room_edits_stick(hass, csg_entry):
+    """What the card shows must survive a restart without loading anything by hand."""
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SAVE_SCENE,
+        {"name": "Kitchen", "scene": SCENE, "effect": "spiral_vortex"},
+        blocking=True,
+    )
+    result = await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SAVE_WORKSPACE,
+        {
+            "name": "Kitchen",
+            "effect": "radial_pulse",
+            "palette": "ocean",
+            "params": {"speed": 0.2},
+            "update_interval": 2.0,
+            "transition": 1.9,
+        },
+        blocking=True,
+        return_response=True,
+    )
+    assert result["updated_room"] is True
+    assert result["active_room"] == "Kitchen"
+
+    listing = await hass.services.async_call(
+        DOMAIN, SERVICE_LIST_SCENES, {}, blocking=True, return_response=True
+    )
+    room = listing["rooms"]["Kitchen"]
+    assert room["effect"] == "radial_pulse", "editing a room must update the stored room"
+    assert room["palette"] == "ocean" and room["update_interval"] == 2.0
+    assert listing["active_room"] == "Kitchen"
+    assert listing["workspace"]["scene"]["lights"], "the workspace carries the layout"
+    assert listing["scenes"] == listing["rooms"], "legacy key kept as an alias"
+
+    # A workspace whose name is not a saved room is remembered without creating a room.
+    await hass.services.async_call(
+        DOMAIN, SERVICE_SAVE_WORKSPACE, {"name": "Loose layout", "scene": SCENE}, blocking=True
+    )
+    listing = await hass.services.async_call(
+        DOMAIN, SERVICE_LIST_SCENES, {}, blocking=True, return_response=True
+    )
+    assert listing["active_room"] == "Loose layout"
+    assert "Loose layout" not in listing["rooms"]
+
+
+async def test_reload_does_not_resume_the_last_run(hass, csg_entry, light_entities, light_turn_on):
+    """The generator must stay idle across a restart even when a last run is stored."""
+    runner = bundle(hass, csg_entry)["runner"]
+    await start_scene(hass)
+    assert runner.active is True
+    await hass.services.async_call(DOMAIN, SERVICE_STOP, {}, blocking=True)
+    assert bundle(hass, csg_entry)["store"].last_run is not None
+
+    await hass.config_entries.async_reload(csg_entry.entry_id)
+    await hass.async_block_till_done()
+    new_runner = bundle(hass, csg_entry)["runner"]
+    await asyncio.sleep(0.3)
+    assert new_runner.active is False, "reloading the entry must not start a run by itself"
+    assert new_runner.frames == 0
