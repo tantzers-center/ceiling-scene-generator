@@ -24,7 +24,7 @@
    * ====================================================================== */
 
   var ENGINE = (function () {
-    var VERSION = '1.4.1';
+    var VERSION = '1.4.2';
 
     var EFFECTS = [
       'linear_wave', 'radial_pulse', 'checkerboard_breathe', 'diagonal_runs',

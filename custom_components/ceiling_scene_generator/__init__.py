@@ -38,6 +38,7 @@ from .const import (
     SERVICE_SAVE_WORKSPACE,
     SERVICE_START,
     SERVICE_STOP,
+    VERSION,
     WWW_DIRNAME,
 )
 from .engine import resolve_lights
@@ -148,12 +149,18 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
     try:
         from homeassistant.components.frontend import add_extra_js_url
 
-        add_extra_js_url(hass, CARD_URL)
-        _LOGGER.debug("Registered Lovelace resource %s", CARD_URL)
+        # The version query is what makes an update reach the browser: the static
+        # file URL never changes, and HA serves static files without a
+        # cache-defeating header, so a plain CARD_URL stays cached across Home
+        # Assistant restarts (the old card kept rendering after an update until a
+        # hard refresh). With ?v=<version> every release is a new module URL.
+        add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+        _LOGGER.debug("Registered Lovelace resource %s?v=%s", CARD_URL, VERSION)
     except Exception as err:  # pragma: no cover - frontend may be unavailable
         _LOGGER.warning(
-            "Could not auto-register the Lovelace resource, add it manually as %s (%s)",
+            "Could not auto-register the Lovelace resource, add it manually as %s?v=%s (%s)",
             CARD_URL,
+            VERSION,
             err,
         )
 

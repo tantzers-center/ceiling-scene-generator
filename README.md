@@ -46,7 +46,7 @@ title: Living Room Ceiling
 
 If Home Assistant answers **Custom element doesn't exist: ceiling-scene-card**, the resource is not
 loaded yet — **Settings → Dashboards → ⋮ → Resources** should list
-`/ceiling_scene_generator/ceiling-scene-card.js`; add it (type: JavaScript module) if missing, then
+`/ceiling_scene_generator/ceiling-scene-card.js?v=<version>`; add it (type: JavaScript module) if missing, then
 hard-refresh the browser (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>).
 
 ### Manual

@@ -146,6 +146,12 @@ class PythonModuleCompileTest(unittest.TestCase):
         for service in SERVICE_SCHEMAS:
             self.assertIn(f'SERVICE_{service.upper()}', text)
 
+    def test_card_resource_is_registered_with_a_version_query(self) -> None:
+        """Without ?v=<version> the browser keeps the old card across an update."""
+        text = (PACKAGE_DIR / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")', text)
+        self.assertIn("VERSION,", text.split("from .const import (")[1].split(")")[0])
+
     def test_switch_entity_is_referenced_by_the_card(self) -> None:
         card = (PACKAGE_DIR / "www" / "ceiling-scene-card.js").read_text(encoding="utf-8")
         self.assertIn("ceiling_scene_generator", card)
