@@ -24,7 +24,7 @@
    * ====================================================================== */
 
   var ENGINE = (function () {
-    var VERSION = '1.4.3';
+    var VERSION = '1.4.4';
 
     var EFFECTS = [
       'linear_wave', 'radial_pulse', 'checkerboard_breathe', 'diagonal_runs',
@@ -741,6 +741,15 @@
     }
 
     getCardSize() { return 14; }
+
+    // Sections view lays cards out on a fixed grid. Without this method the view
+    // assumes a small fixed cell (4 rows, ~246 px) and the card - which is
+    // ~600-1000 px tall depending on the panel - spills over the cards around it
+    // (seen in a real dashboard: the card was 1015 px tall inside a 246 px cell).
+    // rows: 'auto' makes the cell follow the card's own content height.
+    getGridOptions() {
+      return { rows: 'auto', columns: 12, min_rows: 4, min_columns: 6 };
+    }
 
     setConfig(config) {
       this._config = config || {};

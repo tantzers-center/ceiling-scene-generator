@@ -152,6 +152,12 @@ class PythonModuleCompileTest(unittest.TestCase):
         self.assertIn('add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")', text)
         self.assertIn("VERSION,", text.split("from .const import (")[1].split(")")[0])
 
+    def test_card_declares_content_sized_grid_options(self) -> None:
+        """Sections view: without getGridOptions the card gets a small fixed cell."""
+        card = (PACKAGE_DIR / "www" / "ceiling-scene-card.js").read_text(encoding="utf-8")
+        self.assertIn("getGridOptions()", card)
+        self.assertRegex(card, r"getGridOptions\(\) \{\s*return \{ rows: 'auto'")
+
     def test_card_tells_home_assistant_when_its_height_changes(self) -> None:
         """Without this the masonry layout keeps the next card at the old offset."""
         card = (PACKAGE_DIR / "www" / "ceiling-scene-card.js").read_text(encoding="utf-8")
