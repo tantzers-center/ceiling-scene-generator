@@ -24,7 +24,7 @@
    * ====================================================================== */
 
   var ENGINE = (function () {
-    var VERSION = '1.4.2';
+    var VERSION = '1.4.3';
 
     var EFFECTS = [
       'linear_wave', 'radial_pulse', 'checkerboard_breathe', 'diagonal_runs',
@@ -718,6 +718,8 @@
       this._thumbTimer = null;
       this._thumbCanvases = [];
       this._deployMenu = false;     // burger menu in the Deploy tab
+      this._resizeObserver = null;
+      this._resizeNotify = null;
       this._snap = true;
       this._labels = true;
       this._selected = null;
@@ -774,6 +776,7 @@
       this._render();
       this._loaded = true;
       this._startLoop();
+      this._observeSize();
       if (this._hass && !this._stateLoaded) {
         this._stateLoaded = true;
         this._restoreState();
@@ -783,6 +786,10 @@
     disconnectedCallback() {
       if (this._raf) cancelAnimationFrame(this._raf);
       this._raf = null;
+      if (this._thumbTimer) { clearInterval(this._thumbTimer); this._thumbTimer = null; }
+      if (this._persistTimer) { clearTimeout(this._persistTimer); this._persistTimer = null; }
+      if (this._resizeNotify) { clearTimeout(this._resizeNotify); this._resizeNotify = null; }
+      if (this._resizeObserver) { this._resizeObserver.disconnect(); this._resizeObserver = null; }
     }
 
     /* ---------------------------------------------------------------- shell */
@@ -915,6 +922,40 @@
 
     /* --------------------------------------------------------------- layout */
 
+
+    /* ------------------------------------------------------- layout sync */
+
+    // Home Assistant's masonry layout positions each card from the height it
+    // measured when it laid the column out, and re-measures a card only when that
+    // card says its size changed (`iron-resize`). This card changes height after
+    // its first paint - data restore, a tab/panel switch with a different height,
+    // a palette with more or fewer stops - so without this notification the cards
+    // below keep their old offset and this card's content is drawn on top of them
+    // until something forces a re-layout (scrolling to it). A ResizeObserver on
+    // ourselves covers every one of those cases.
+    _observeSize() {
+      var self = this;
+      if (this._resizeObserver || typeof ResizeObserver === 'undefined') return;
+      var lastHeight = -1;
+      this._resizeObserver = new ResizeObserver(function (entries) {
+        var height = Math.round(entries[0].contentRect.height);
+        if (height === lastHeight) return;
+        lastHeight = height;
+        self._notifyResize();
+      });
+      this._resizeObserver.observe(this);
+    }
+
+    _notifyResize() {
+      var self = this;
+      if (this._resizeNotify) return;
+      this._resizeNotify = setTimeout(function () {
+        self._resizeNotify = null;
+        try {
+          self.dispatchEvent(new CustomEvent('iron-resize'));
+        } catch (err) { /* non browser context */ }
+      }, 40);
+    }
 
     /* ------------------------------------------------------- rooms & state */
 
