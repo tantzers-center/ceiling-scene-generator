@@ -34,7 +34,7 @@
    * ====================================================================== */
 
   var ENGINE = (function () {
-    var VERSION = '1.4.0';
+    var VERSION = '1.4.1';
 
     var EFFECTS = [
       'linear_wave', 'radial_pulse', 'checkerboard_breathe', 'diagonal_runs',
@@ -969,7 +969,15 @@
         var record = null;
         if (this._activeRoom && rooms[this._activeRoom]) record = rooms[this._activeRoom];
         else if (workspace) record = workspace;
-        else if (this._activeRoom && rooms[this._activeRoom]) record = rooms[this._activeRoom];
+        if (!record) {
+          // Nothing remembered yet (first open after the upgrade, or a cleared
+          // workspace): land on the first saved room instead of the built-in default.
+          var names = Object.keys(rooms);
+          if (names.length) {
+            this._activeRoom = names[0];
+            record = rooms[names[0]];
+          }
+        }
         if (record) {
           this._applyRecord(record, true);
           if (!this._activeRoom && record.name && rooms[record.name]) this._activeRoom = record.name;
