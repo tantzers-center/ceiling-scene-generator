@@ -34,7 +34,7 @@
    * ====================================================================== */
 
   var ENGINE = (function () {
-    var VERSION = '1.4.4';
+    var VERSION = '1.4.5';
 
     var EFFECTS = [
       'linear_wave', 'radial_pulse', 'checkerboard_breathe', 'diagonal_runs',
@@ -685,6 +685,27 @@
     var number = Number(value);
     if (isNaN(number)) return '0';
     return number.toFixed(decimals === undefined ? 2 : decimals);
+  }
+
+  // Save a text payload as a file from the browser (no server involved).
+  function downloadText(filename, text, mime) {
+    try {
+      var blob = new Blob([text], { type: mime || 'text/plain' });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(function () {
+        if (link.parentNode) link.parentNode.removeChild(link);
+        URL.revokeObjectURL(url);
+      }, 0);
+      return true;
+    } catch (err) {
+      return false;
+    }
   }
 
   // The card's canvas box is owned by CSS: an aspect-ratio derived from the room
@@ -1612,12 +1633,27 @@
             }
           }),
           el('button', {
+            text: 'Download',
+            title: 'Save the YAML shown above as a file',
+            onclick: function () {
+              var text = self._yaml || self._serviceCallYaml();
+              var name = 'ceiling-' + (ENGINE.slugify(self._scene.name || 'room')) + '.yaml';
+              var ok = downloadText(name, text, 'text/yaml');
+              self._setStatus(ok ? 'Downloaded ' + name : 'Download failed.');
+            }
+          }),
+          el('button', {
             text: 'Show live service call',
             onclick: function () { self._yaml = self._serviceCallYaml(); self._renderPanel(); }
           }),
           el('button', {
             text: 'Show card config',
             onclick: function () { self._yaml = self._cardYaml(); self._renderPanel(); }
+          }),
+          el('button', {
+            text: 'Download rooms (JSON)',
+            title: 'Save every saved room (lights, positions, effect, palette, timing) as a JSON backup',
+            onclick: function () { self._downloadRooms(); }
           })
         ]));
         exportBlock.appendChild(el('div', {
@@ -1765,6 +1801,23 @@
         this._setStatus('Room saved' + (response && response.name ? ' as "' + response.name + '".' : '.'));
       } catch (err) {
         this._setStatus('Save failed: ' + (err && err.message ? err.message : String(err)));
+      }
+    }
+
+    async _downloadRooms() {
+      try {
+        var response = await this._callService('list_scenes', {}, true);
+        var rooms = (response && (response.rooms || response.scenes)) || {};
+        var payload = {
+          exported: new Date().toISOString(),
+          active_room: (response && response.active_room) || this._activeRoom || null,
+          workspace: (response && response.workspace) || null,
+          rooms: rooms
+        };
+        var ok = downloadText('ceiling-scene-rooms.json', JSON.stringify(payload, null, 2), 'application/json');
+        this._setStatus(ok ? 'Downloaded ' + Object.keys(rooms).length + ' room(s) as ceiling-scene-rooms.json.' : 'Download failed.');
+      } catch (err) {
+        this._setStatus('Download failed: ' + (err && err.message ? err.message : String(err)));
       }
     }
 

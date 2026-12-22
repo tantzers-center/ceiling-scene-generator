@@ -152,6 +152,12 @@ class PythonModuleCompileTest(unittest.TestCase):
         self.assertIn('add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")', text)
         self.assertIn("VERSION,", text.split("from .const import (")[1].split(")")[0])
 
+    def test_card_offers_a_download_for_the_room_setup(self) -> None:
+        """The Deploy menu must let the user save the YAML and a JSON backup of the rooms."""
+        card = (PACKAGE_DIR / "www" / "ceiling-scene-card.js").read_text(encoding="utf-8")
+        for marker in ("function downloadText", "Download rooms (JSON)", "_downloadRooms()", "ceiling-scene-rooms.json"):
+            self.assertIn(marker, card, marker)
+
     def test_card_declares_content_sized_grid_options(self) -> None:
         """Sections view: without getGridOptions the card gets a small fixed cell."""
         card = (PACKAGE_DIR / "www" / "ceiling-scene-card.js").read_text(encoding="utf-8")
